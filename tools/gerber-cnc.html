@@ -7695,6 +7695,8 @@ h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 .item .sub[hidden]{display:none}
 .drillset[hidden]{display:none!important}
 .gtpl{width:100%;box-sizing:border-box;font-family:var(--f-mono);font-size:12px;margin:2px 0 6px;resize:vertical;background:inherit;color:inherit;border:1px solid var(--line,#3d4236);border-radius:4px;padding:4px}
+#left p.note,#right p.note{display:none}
+#left #holeNote,#right #tplLegend{display:block}
 .grow{display:grid;grid-template-columns:14px 24px 1fr auto auto;gap:6px;align-items:center;font-size:12.5px;padding:2px 0}
 .grow>span:nth-child(3){white-space:nowrap}
 .grow .dot{width:12px;height:12px;border-radius:50%}
@@ -7844,7 +7846,7 @@ pre.gc .cur .n{color:inherit}
       </div>
       <p class="note" style="margin-top:6px">외곽은 공구 반지름만큼 바깥으로 보정해서 완성품이 PCB 크기와 같게 나옵니다. 홀이 엔드밀보다 크면 헬리컬(원호 보간), 같으면 제자리에서 찍어 가공합니다. 홀 먼저, 외곽은 마지막에 깎습니다.</p></section>
     <section><h2>시작·끝 코드</h2>
-      <p class="note">G-code 맨 앞, 공구 교환, 맨 끝에 들어가는 줄입니다. {T}=공구 번호(지름×10), {S}=스핀들, {P}=스핀들 대기(초, 0이면 그 줄 생략), {SAFE}=안전 높이.</p>
+      <p class="note" id="tplLegend">{T} 공구번호 · {S} 스핀들 · {P} 대기(초) · {SAFE} 안전높이</p>
       <label class="note" for="startCode">시작 코드</label><textarea id="startCode" class="gtpl" rows="5" spellcheck="false"></textarea>
       <label class="note" for="tcCode">공구 교환 코드 (그룹이 2개 이상일 때)</label><textarea id="tcCode" class="gtpl" rows="6" spellcheck="false"></textarea>
       <label class="note" for="endCode">끝 코드</label><textarea id="endCode" class="gtpl" rows="3" spellcheck="false"></textarea>
@@ -9026,11 +9028,11 @@ function renderEdit(){const el=$('editBox'), b=B(); if(!b){el.innerHTML='';retur
     h=`<div class="params"><span>${items.length}개 선택 (${mm(bx[2]-bx[0])}×${mm(bx[3]-bx[1])})</span><span></span><label for="eX">왼쪽 아래 X</label><span><input type="number" id="eX" step="0.1" value="${mm(bx[0]-o[0])}"><span class="u">mm</span></span><label for="eY">왼쪽 아래 Y</label><span><input type="number" id="eY" step="0.1" value="${mm(bx[1]-o[1])}"><span class="u">mm</span></span></div>`; el.dataset.bx=JSON.stringify(bx); }
   const circs=items.filter(it=>it.pts&&isCircle(it));
   if(circs.length) h+=`<div class="row" style="margin-top:6px"><span class="note">선택한 원 ${circs.length}개:</span><button id="eDrill">드릴</button><button id="eMill">엔드밀</button></div>`;
-  if(items.length) h+=`<div class="row" style="margin-top:6px"><button id="eDel">삭제</button><span class="note">숫자를 바꾸면 바로 움직입니다</span></div>`;
+  if(items.length) h+=`<div class="row" style="margin-top:6px"><button id="eDel">삭제</button></div>`;
   el.innerHTML=h; if(!items.length) return;
   $('eDel').onclick=delSel;
   if(items.length) el.appendChild(commonSettings(items));
-  const drs=items.filter(it=>!it.pts||(it.drill&&isCircle(it))); if(drs.length){ const hd=document.createElement('div'); hd.style.marginTop='6px'; const tl=document.createElement('div'); tl.className='note'; tl.textContent=`드릴 설정 (선택 ${drs.length}개, 비우면 기본값)`; hd.append(tl,drillInputs(drs,()=>buildLoopsUI())); el.appendChild(hd); }
+  const drs=items.filter(it=>!it.pts||(it.drill&&isCircle(it))); if(drs.length){ const hd=document.createElement('div'); hd.style.marginTop='6px'; const tl=document.createElement('div'); tl.className='note'; tl.textContent=`드릴 설정 (${drs.length}개)`; hd.append(tl,drillInputs(drs,()=>buildLoopsUI())); el.appendChild(hd); }
   if(circs.length){ const setD=v=>{ pushHist(); for(const L of circs){ L.drill=v; if(!v&&L.side==='drill') L.side='in'; } buildLoopsUI(); refresh(); toast(`원 ${circs.length}개를 ${v?'드릴(중심 찍기)':'엔드밀(안쪽 윤곽)'}로 가공합니다`); }; $('eDrill').onclick=()=>setD(true); $('eMill').onclick=()=>setD(false); }
   // live: every keystroke / spinner step moves the item; one undo step per edit session (focus → blur)
   let pushed=false, tmr=null; el.querySelectorAll('input:not(.drillset input):not(.cset input)').forEach(inp=>{ inp.addEventListener('focus',()=>{pushed=false;}); inp.addEventListener('input',()=>{ if(inp.value===''||isNaN(+inp.value)) return; if(!pushed){pushHist(); pushed=true;} apply(); clearTimeout(tmr); tmr=setTimeout(()=>refresh(),120); }); });
@@ -9066,7 +9068,7 @@ function refresh(){const b=B(); if(!b) return;
     $('stats').innerHTML=`<span>파일</span><span>불러온 G-code (보기 전용)</span><span>가공 범위</span><span>${((b.ext[2]-b.ext[0])*MM).toFixed(1)} × ${((b.ext[3]-b.ext[1])*MM).toFixed(1)} mm</span><span>최대 깊이</span><span>${(-zmin).toFixed(2)} mm</span><span>예상 시간</span><span>약 ${Math.ceil(S.total)}분</span><span>G-code</span><span>${b.ncText.split(/\r?\n/).length}줄</span>`;
     gcLines=b.ncText.split(/\r?\n/); gcShown=-1; gcView(0); draw(); return; } jobCache=b.loops?makeJob(b):null; const g=b.loops?gcode(b):null; b._g=g;
   for(const L of b.loops||[]){const i=$('lp'+L.id); if(i) i.checked=L.on;}
-  renderGroups(); const on=(b.holes||[]).filter(h=>h.on).length; $('holeNote').textContent=b.comps?`${(b.holes||[]).length}개, ${on}개 가공. "켜기/끄기" 상태에서 원을 클릭하면 하나씩 켜고 끕니다.`:'LED 위치 계산 중…';
+  renderGroups(); const on=(b.holes||[]).filter(h=>h.on).length; $('holeNote').textContent=b.comps?`${(b.holes||[]).length}개 중 ${on}개 가공`:'LED 위치 계산 중…';
   const o=jobCache?jobCache.o:origin(b); $('originNote').textContent=$('originSel').value==='pick'&&!b.org?'"원점 클릭"을 누르고 보드에서 점을 고르세요.':'G-code와 DXF의 (0,0)이 이 점입니다. 기계 원점도 같은 곳에 맞추세요.';
   if(g){ const J=g.job, cl=J.cuts.reduce((s,c)=>s+c.len,0);
     $('stats').innerHTML=`<span>LED 홀</span><span>${J.holes.length}개 × ${J.p.holeD}φ</span><span>외곽</span><span>${J.cuts.length}개 · ${cl.toFixed(0)} mm</span><span>절입</span><span>${J.passes.length}회 (${J.depth.toFixed(2)} mm)</span><span>예상 시간</span><span>약 ${Math.ceil(g.minutes)}분</span><span>G-code</span><span>${g.text.split('\n').length-1}줄</span>`+(g.parts.length>1?`<span>공구</span><span>${g.parts.map(q=>'T'+q.gid+' Ø'+q.tool).join(' → ')}</span>`:'');
@@ -9117,7 +9119,7 @@ $('tcMode').onchange=()=>{ try{localStorage.setItem('cnc.tcMode',$('tcMode').val
 // one panel for everything selected (Shift+click adds): a change is applied to all of them alike
 function commonSettings(items){ const box=document.createElement('div'); box.className='cset'; box.style.cssText='margin-top:8px;padding:6px;border:1px solid var(--line,#3d4236);border-radius:6px;display:grid;grid-template-columns:auto 1fr;gap:5px 8px;align-items:center;font-size:12px';
   const loops=items.filter(it=>it.pts), circ=loops.length&&loops.every(isCircle); const same=f=>{ const v=[...new Set(items.map(f))]; return v.length===1?v[0]:undefined; }; const sameL=f=>{ const v=[...new Set(loops.map(f))]; return v.length===1?v[0]:undefined; };
-  const title=document.createElement('div'); title.style.gridColumn='1/-1'; title.className='note'; title.textContent=`공통 설정 (선택 ${items.length}개${items.length>1?', Shift+클릭으로 추가·빼기':''}) — 바꾸면 모두 같게`; box.appendChild(title);
+  const title=document.createElement('div'); title.style.gridColumn='1/-1'; title.className='note'; title.textContent=`공통 설정 (${items.length}개)`; box.appendChild(title);
   const row=(lab,ctl)=>{ const l=document.createElement('span'); l.className='note'; l.textContent=lab; box.append(l,ctl); };
   const sel=(opts,cur,on)=>{ const s=document.createElement('select'); s.style.cssText='font-size:12px;padding:2px 4px'; if(cur===undefined) opts=[['','(여러 값)'],...opts]; s.innerHTML=opts.map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join(''); s.value=cur===undefined?'':cur; s.onchange=()=>{ if(s.value==='') return; pushHist(); on(s.value); buildLoopsUI(); refresh(); renderEdit(); }; return s; };
   const chk=(cur,on)=>{ const c=document.createElement('input'); c.type='checkbox'; c.checked=!!cur; c.indeterminate=cur===undefined; c.onchange=()=>{ pushHist(); on(c.checked); buildLoopsUI(); refresh(); renderEdit(); }; return c; };
