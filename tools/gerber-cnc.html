@@ -7696,7 +7696,20 @@ h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 .drillset[hidden]{display:none!important}
 .gtpl{width:100%;box-sizing:border-box;font-family:var(--f-mono);font-size:12px;margin:2px 0 6px;resize:vertical;background:inherit;color:inherit;border:1px solid var(--line,#3d4236);border-radius:4px;padding:4px}
 #left p.note,#right p.note{display:none}
-#left #holeNote,#right #tplLegend{display:block}
+#right #tplLegend{display:block}
+#toolDlg{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg);padding:0;width:min(560px,94vw);max-height:88vh}
+#toolDlg::backdrop{background:rgba(0,0,0,.5)}
+#toolDlg .dh{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}
+#toolDlg .dh b{flex:1}
+#toolDlg .tabs{display:flex;gap:4px;padding:8px 12px 0}
+#toolDlg .tabs button{width:auto;border:1px solid var(--line);border-bottom:0;border-radius:6px 6px 0 0}
+#toolDlg .tabs button[aria-selected=true]{background:var(--sel)}
+#toolDlg .pane{padding:12px;overflow:auto;max-height:66vh;border-top:1px solid var(--line)}
+#toolDlg .pane section{display:block}
+aside>section+section{border-top:2px solid var(--line);padding-top:12px}
+aside>section>h2{color:var(--fg);font-size:12px}
+#loops{max-height:380px}
+.lsep{grid-column:1/-1;border-top:1px dashed var(--line);margin:6px 0 2px;padding-top:4px;font-size:11px;font-weight:600;color:var(--muted)}
 .grow{display:grid;grid-template-columns:14px 24px 1fr auto auto;gap:6px;align-items:center;font-size:12.5px;padding:2px 0}
 .grow>span:nth-child(3){white-space:nowrap}
 .grow .dot{width:12px;height:12px;border-radius:50%}
@@ -7740,7 +7753,7 @@ pre.gc .cur .n{color:inherit}
   <h1>일렉트레이너 CNC/G-CODE</h1>
   <a class="tnote" href="https://cafe.naver.com/cadsolutions" target="_blank" rel="noopener" title="네이버 카페 홍반장 기술노트 (새 창)">홍반장 기술노트</a>
   <div class="menu">
-    <button id="newBtn" title="빈 도면에서 사각형·원·홀 도구로 직접 그립니다">새로 만들기</button>
+    <button id="toolBtn" title="공구·가공 조건, 가공 그룹, 시작·끝 코드">공구 설정</button><button id="newBtn" title="빈 도면에서 사각형·원·홀 도구로 직접 그립니다">새로 만들기</button>
     <div class="dd"><button class="ddb" aria-haspopup="true" aria-expanded="false">불러오기 ▾</button>
       <div class="ddm right" hidden role="menu">
         <label for="projIn" role="menuitem">프로젝트<small>저장해 둔 작업 ZIP</small></label>
@@ -7784,7 +7797,8 @@ pre.gc .cur .n{color:inherit}
       <div class="row" style="margin-top:6px"><label for="holeD">홀 지름</label><input type="number" id="holeD" value="3.3" step="0.1" min="0.5"><span class="note">mm</span></div>
       <div class="row" style="margin-top:6px"><label for="holeMode">가공</label><select id="holeMode"><option value="auto">자동 (같은 지름=드릴, 크면 헬리컬)</option><option value="drill">드릴 (중심에서 찍기)</option><option value="mill">엔드밀 (헬리컬)</option></select></div>
       <p class="note" id="holeNote" style="margin-top:6px"></p>
-      <div class="row" style="margin-top:6px"><button id="holesAll">모두 켜기</button><button id="holesNone">모두 끄기</button></div></section>
+      <div class="item" style="margin-top:4px;font-weight:600"><input type="checkbox" id="holesChk"><label for="holesChk">전체</label><span class="m" id="holesCnt"></span></div><div class="list" id="holeList"></div>
+      <div class="row" style="margin-top:6px" hidden><button id="holesAll">모두 켜기</button><button id="holesNone">모두 끄기</button></div></section>
     <section><h2>도면 편집</h2>
       <div id="editBox"></div>
       <div class="row" style="margin-top:8px"><label for="rectR" class="note">새 사각형 모서리 R</label><input type="number" id="rectR" value="0" step="0.5" min="0"><span class="note">mm</span></div></section>
@@ -7821,7 +7835,7 @@ pre.gc .cur .n{color:inherit}
       <input type="range" id="simPos" min="0" max="1000" value="0" aria-label="진행 위치"><span class="st" id="simSt">G-code를 그대로 읽어 공구 움직임을 재생합니다</span></div>
     <div class="legend"><span><i style="background:#ff6a3d"></i>선택한 외곽</span><span><i style="background:#ffd23f"></i>공구 경로(보정)</span><span><i style="background:#3fd0ff"></i>LED 홀</span><span><i style="background:#5b6052"></i>꺼진 항목</span><span><i style="background:#ff3b3b"></i>시뮬: 절삭</span><span><i style="background:#8fa0ff"></i>시뮬: 급속이동</span></div></div>
   <aside id="right">
-    <section><h2>재료 · 공구</h2>
+    <section><h2>재료</h2>
       <div class="row" style="margin-bottom:8px"><select id="preset">
         <option value="diff2">1. 2T 광확산 PC 가공</option><option value="plate">2. 판재 가공 8T~10T</option><option value="etc">3. 기타</option></select><button id="presetReset" title="이 작업의 값을 처음 기본값으로">기본값 복원</button></div>
       <p class="note" id="presetNote" style="margin:-2px 0 8px">값을 고치면 이 작업 종류의 기본값으로 이 브라우저에 저장됩니다.</p>
@@ -7851,6 +7865,7 @@ pre.gc .cur .n{color:inherit}
       <label class="note" for="tcCode">공구 교환 코드 (그룹이 2개 이상일 때)</label><textarea id="tcCode" class="gtpl" rows="6" spellcheck="false"></textarea>
       <label class="note" for="endCode">끝 코드</label><textarea id="endCode" class="gtpl" rows="3" spellcheck="false"></textarea>
       <div class="row" style="margin-top:4px"><button id="tplReset">기본값으로</button></div></section>
+    <section id="toolSum"><h2>공구</h2><div class="stats" id="toolStats"></div><div class="row" style="margin-top:6px"><button id="toolBtn2">공구 설정…</button></div></section>
     <section><h2>작업 요약</h2><div class="stats" id="stats"></div></section>
     <section><h2>G-code 미리보기</h2><pre class="gc" id="gc"></pre></section>
   </aside>
@@ -9055,7 +9070,8 @@ function closeBoard(n){ if(!boards[n]) return; delete boards[n]; if(sim){ sim.pl
   if(n===cur||!rest.length){ jobCache=null; select(Object.keys(boards)[0]); } else buildTabs(); }
 function esc(s){return String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));}
 function buildLoopsUI(){const b=B(), el=$('loops'); el.innerHTML=''; if(!b.loops||!b.loops.length){el.innerHTML=b.isNew?'<p class="note">새 도면입니다. 위 도구의 "사각형"이나 "원"으로 외곽을 그리고, "홀 추가"로 홀을 찍으세요. 치수는 그린 뒤 "도면 편집"에서 고칩니다.</p>':'<p class="note">닫힌 윤곽선을 찾지 못했습니다. 외곽 레이어가 있는 거버를 불러와 주세요.</p>'; return;}
-  for(const L of b.loops){ const [x0,y0,x1,y1]=L.box; const row=document.createElement('div'); row.className='item';
+  const isD=L=>!!(L.drill&&isCircle(L)); const ord=[...b.loops.filter(L=>!isD(L)),...b.loops.filter(isD)]; let sepDone=false;
+  for(const L of ord){ if(isD(L)&&!sepDone){ sepDone=true; const s=document.createElement('div'); s.className='lsep'; s.textContent='드릴 (중심 찍기)'; el.appendChild(s); } const [x0,y0,x1,y1]=L.box; const row=document.createElement('div'); row.className='item';
     row.innerHTML=`<input type="checkbox" id="lp${L.id}" ${L.on?'checked':''}><label for="lp${L.id}">${isCircle(L)?'원':'윤곽'} ${L.id} <span class="m">${isCircle(L)?'Ø'+circleOf(L)[2].toFixed(2):((x1-x0)*MM).toFixed(1)+'×'+((y1-y0)*MM).toFixed(1)}</span><span class="gtag" style="color:${gCol(gidOf(L))}">T${gidOf(L)}</span></label><select aria-label="가공 위치"><option value="out">바깥</option><option value="in">안쪽 (엔드밀)</option><option value="on">선 위</option>${isCircle(L)?'<option value="drill">드릴 (중심 찍기)</option>':''}</select>`;
     const sub=document.createElement('div'); sub.className='sub';
     sub.innerHTML=`<select aria-label="절삭 방향"><option value="">방향: 기본</option><option value="cw">시계 방향 (CW)</option><option value="ccw">반시계 (CCW)</option></select><label class="chk"><input type="checkbox"> 황삭+정삭</label><label class="chk fin">정삭 두께 <input type="number" step="0.05" min="0.05" style="width:58px;font-size:12px;padding:2px 4px"> mm</label>`;
@@ -9068,7 +9084,7 @@ function refresh(){const b=B(); if(!b) return;
     $('stats').innerHTML=`<span>파일</span><span>불러온 G-code (보기 전용)</span><span>가공 범위</span><span>${((b.ext[2]-b.ext[0])*MM).toFixed(1)} × ${((b.ext[3]-b.ext[1])*MM).toFixed(1)} mm</span><span>최대 깊이</span><span>${(-zmin).toFixed(2)} mm</span><span>예상 시간</span><span>약 ${Math.ceil(S.total)}분</span><span>G-code</span><span>${b.ncText.split(/\r?\n/).length}줄</span>`;
     gcLines=b.ncText.split(/\r?\n/); gcShown=-1; gcView(0); draw(); return; } jobCache=b.loops?makeJob(b):null; const g=b.loops?gcode(b):null; b._g=g;
   for(const L of b.loops||[]){const i=$('lp'+L.id); if(i) i.checked=L.on;}
-  renderGroups(); const on=(b.holes||[]).filter(h=>h.on).length; $('holeNote').textContent=b.comps?`${(b.holes||[]).length}개 중 ${on}개 가공`:'LED 위치 계산 중…';
+  renderGroups(); buildHolesUI(); toolSummary(); const on=(b.holes||[]).filter(h=>h.on).length; $('holeNote').textContent=b.comps?`${(b.holes||[]).length}개 중 ${on}개 가공`:'LED 위치 계산 중…';
   const o=jobCache?jobCache.o:origin(b); $('originNote').textContent=$('originSel').value==='pick'&&!b.org?'"원점 클릭"을 누르고 보드에서 점을 고르세요.':'G-code와 DXF의 (0,0)이 이 점입니다. 기계 원점도 같은 곳에 맞추세요.';
   if(g){ const J=g.job, cl=J.cuts.reduce((s,c)=>s+c.len,0);
     $('stats').innerHTML=`<span>LED 홀</span><span>${J.holes.length}개 × ${J.p.holeD}φ</span><span>외곽</span><span>${J.cuts.length}개 · ${cl.toFixed(0)} mm</span><span>절입</span><span>${J.passes.length}회 (${J.depth.toFixed(2)} mm)</span><span>예상 시간</span><span>약 ${Math.ceil(g.minutes)}분</span><span>G-code</span><span>${g.text.split('\n').length-1}줄</span>`+(g.parts.length>1?`<span>공구</span><span>${g.parts.map(q=>'T'+q.gid+' Ø'+q.tool).join(' → ')}</span>`:'');
@@ -9135,9 +9151,28 @@ function commonSettings(items){ const box=document.createElement('div'); box.cla
     const fi=document.createElement('input'); fi.type='number'; fi.step='0.05'; fi.min='0.05'; fi.style.cssText='width:64px;font-size:12px;padding:2px 4px'; const fv=sameL(L=>L.fin??''); fi.value=fv===undefined?'':fv; fi.placeholder=fv===undefined?'여러 값':'기본 '+$('finAllow').value;
     fi.onchange=()=>{ pushHist(); const v=parseFloat(fi.value); loops.forEach(L=>L.fin=v>0?v:null); buildLoopsUI(); refresh(); }; row('정삭 두께 mm', fi); }
   return box; }
+// tool settings live in their own window (홍반장 12/2: the right panel was too long): conditions, groups, start/end code
+(function(){ const d=document.createElement('dialog'); d.id='toolDlg';
+  d.innerHTML='<div class="dh"><b>공구 설정</b><button id="toolClose" style="width:auto">닫기</button></div><div class="tabs" role="tablist"><button role="tab" data-p="0" aria-selected="true">공구·가공 조건</button><button role="tab" data-p="1">가공 그룹</button><button role="tab" data-p="2">시작·끝 코드</button></div><div class="pane"><div class="params" id="tdParams"></div></div><div class="pane" hidden></div><div class="pane" hidden></div>';
+  document.body.appendChild(d); const panes=d.querySelectorAll('.pane'), grid=d.querySelector('#tdParams');
+  for(const id of ['tool','feed','plunge','rpm','dwell','safe','dir','finAllow','drillDepth','drillStep','drillRet','nTabs','tabW','tabH']){ const l=document.querySelector(`label[for="${id}"]`); if(!l) continue; const ctl=l.nextElementSibling; grid.append(l,ctl); }
+  const gs=$('grpList').closest('section'), ts=$('startCode').closest('section'); panes[1].appendChild(gs); panes[2].appendChild(ts);
+  for(const tb of d.querySelectorAll('[role=tab]')) tb.onclick=()=>{ d.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===tb)); panes.forEach((p,i)=>p.hidden=String(i)!==tb.dataset.p); };
+  const open=()=>{ renderGroups(true); d.showModal(); }; $('toolBtn').onclick=open; $('toolBtn2').onclick=open; $('toolClose').onclick=()=>d.close();
+  d.addEventListener('click',e=>{ if(e.target===d) d.close(); }); })();
+function toolSummary(){ const el=$('toolStats'); if(!el) return; el.innerHTML=TG.map(g=>`<span>T${g.id}</span><span>Ø${esc(String(toolOf(g.id)))} mm</span>`).join('')+`<span>이송 / 하강</span><span>${esc($('feed').value)} / ${esc($('plunge').value)}</span><span>스핀들</span><span>${esc($('rpm').value)} rpm</span><span>드릴</span><span>${esc($('drillStep').value)}mm씩, 후진 Z${esc($('drillRet').value)}</span>`; }
 function setAllCircles(v){ const b=B(); if(!b||!b.loops) return; const cs=b.loops.filter(L=>L.depth>0&&isCircle(L)); if(!cs.length){ toast('안쪽에 원이 없습니다'); return; } pushHist(); for(const L of cs) L.drill=v; buildLoopsUI(); refresh(); toast(`안쪽 원 ${cs.length}개를 ${v?'드릴(중심 찍기)':'엔드밀(안쪽 윤곽)'}로 가공합니다`); }
 $('circDrill').onclick=()=>setAllCircles(true); $('circMill').onclick=()=>setAllCircles(false);
 $('holeMode').onchange=()=>{ try{localStorage.setItem('cnc.holeMode',$('holeMode').value);}catch(e){} refresh(); }; try{ const v=localStorage.getItem('cnc.holeMode'); if(v) $('holeMode').value=v; }catch(e){}
+function buildHolesUI(){ const b=B(), el=$('holeList'), all=$('holesChk'); if(!el||!b) return; const hs=b.holes||[]; const on=hs.filter(h=>h.on).length;
+  all.checked=hs.length>0&&on===hs.length; all.indeterminate=on>0&&on<hs.length; all.disabled=!hs.length; $('holesCnt').textContent=hs.length?`${on}/${hs.length}`:'';
+  const o=jobCache?jobCache.o:origin(b); el.innerHTML='';
+  hs.forEach((h,i)=>{ const row=document.createElement('div'); row.className='item'; if(selset.has(h)) row.style.background='var(--sel)';
+    row.innerHTML=`<input type="checkbox" id="hl${i}" ${h.on?'checked':''}><label for="hl${i}">${esc(h.ref||'H'+(i+1))} <span class="m">${((h.x-o[0])*MM).toFixed(2)}, ${((h.y-o[1])*MM).toFixed(2)}</span><span class="gtag" style="color:${gidOf(h)===1?'#3fd0ff':gCol(gidOf(h))}">T${gidOf(h)}</span></label><span></span>`;
+    row.querySelector('input').onchange=e=>{ h.on=e.target.checked; refresh(); };
+    row.querySelector('label').addEventListener('click',e=>{ if(e.shiftKey||e.ctrlKey||e.metaKey){ e.preventDefault(); if(selset.has(h)) selset.delete(h); else selset.add(h); if(mode!=='select') setMode('select'); renderEdit(); refresh(); } });
+    el.appendChild(row); }); }
+$('holesChk').onchange=e=>{ for(const h of B().holes||[]) h.on=e.target.checked; refresh(); };
 $('holesAll').onclick=()=>{for(const h of B().holes||[]) h.on=true; refresh();};
 $('holesNone').onclick=()=>{for(const h of B().holes||[]) h.on=false; refresh();};
 $('originSel').onchange=()=>{ if($('originSel').value==='pick'&&!B().org){picking=true;$('pickBtn').setAttribute('aria-pressed','true');} refresh(); };
