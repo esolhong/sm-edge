@@ -7706,6 +7706,11 @@ h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 #toolDlg .tabs button[aria-selected=true]{background:var(--sel)}
 #toolDlg .pane{padding:12px;overflow:auto;max-height:66vh;border-top:1px solid var(--line)}
 #toolDlg .pane section{display:block}
+section.fold>h2{cursor:pointer;user-select:none;display:flex;align-items:center;gap:6px}
+section.fold>h2::before{content:'▾';font-size:11px;width:10px}
+section.fold.closed>h2::before{content:'▸'}
+section.fold.closed>*:not(h2){display:none!important}
+.fsum{font-family:var(--f-mono);font-weight:400;color:var(--muted);letter-spacing:0;text-transform:none}
 aside>section+section{border-top:2px solid var(--line);padding-top:12px}
 aside>section>h2{color:var(--fg);font-size:12px}
 #loops{max-height:380px}
@@ -7783,7 +7788,7 @@ pre.gc .cur .n{color:inherit}
       <div class="list" id="grpList"></div>
       <div class="row" style="margin-top:6px"><button id="grpAdd">+ 그룹 추가</button><select id="tcMode" aria-label="공구 교환 방식"><option value="one">한 파일 (공구 교환 때 멈춤)</option><option value="split">공구별 파일 따로</option></select></div>
       <p class="note" style="margin-top:6px">"선택·이동"으로 원·외곽·홀을 고른 뒤 그룹의 "선택 지정"을 누르면 그 그룹 공구로 가공합니다. T1 공구는 오른쪽 "엔드밀 지름"입니다.</p></section>
-    <section><h2>LED 홀</h2>
+    <section class="fold" data-fold="holes"><h2 tabindex="0" role="button">LED 홀 <span class="fsum" id="holeSum"></span></h2>
       <div class="row"><select id="holeSrc">
         <option value="dip2">DIP 2리드 중간점 (LED)</option>
         <option value="dip">모든 DIP 부품 중심</option>
@@ -7795,7 +7800,7 @@ pre.gc .cur .n{color:inherit}
       <p class="note" id="holeNote" style="margin-top:6px"></p>
       <div class="item" style="margin-top:4px;font-weight:600"><input type="checkbox" id="holesChk"><label for="holesChk">전체</label><span class="m" id="holesCnt"></span></div><div class="list" id="holeList"></div>
       <div class="row" style="margin-top:6px" hidden><button id="holesAll">모두 켜기</button><button id="holesNone">모두 끄기</button></div></section>
-    <section><h2>외곽 (윤곽선)</h2>
+    <section class="fold" data-fold="loops"><h2 tabindex="0" role="button">외곽 (윤곽선) <span class="fsum" id="loopSum"></span></h2>
       <div class="list" id="loops"></div>
       <div class="row" style="margin-top:6px"><span class="note">안쪽 원 전부:</span><button id="circDrill">드릴</button><button id="circMill">엔드밀</button></div>
       <p class="note" style="margin-top:6px">기본은 가장 바깥 윤곽(자삽바 포함 PCB 외곽)입니다. 보드 위 선을 클릭해도 켜고 끌 수 있습니다.</p></section>
@@ -9084,7 +9089,7 @@ function refresh(){const b=B(); if(!b) return;
     $('stats').innerHTML=`<span>파일</span><span>불러온 G-code (보기 전용)</span><span>가공 범위</span><span>${((b.ext[2]-b.ext[0])*MM).toFixed(1)} × ${((b.ext[3]-b.ext[1])*MM).toFixed(1)} mm</span><span>최대 깊이</span><span>${(-zmin).toFixed(2)} mm</span><span>예상 시간</span><span>약 ${Math.ceil(S.total)}분</span><span>G-code</span><span>${b.ncText.split(/\r?\n/).length}줄</span>`;
     gcLines=b.ncText.split(/\r?\n/); gcShown=-1; gcView(0); draw(); return; } jobCache=b.loops?makeJob(b):null; const g=b.loops?gcode(b):null; b._g=g;
   for(const L of b.loops||[]){const i=$('lp'+L.id); if(i) i.checked=L.on;}
-  renderGroups(); buildHolesUI(); toolSummary(); const on=(b.holes||[]).filter(h=>h.on).length; $('holeNote').textContent=b.comps?`${(b.holes||[]).length}개 중 ${on}개 가공`:'LED 위치 계산 중…';
+  renderGroups(); buildHolesUI(); toolSummary(); foldSums(b); const on=(b.holes||[]).filter(h=>h.on).length; $('holeNote').textContent=b.comps?`${(b.holes||[]).length}개 중 ${on}개 가공`:'LED 위치 계산 중…';
   const o=jobCache?jobCache.o:origin(b); $('originNote').textContent=$('originSel').value==='pick'&&!b.org?'"원점 클릭"을 누르고 보드에서 점을 고르세요.':'G-code와 DXF의 (0,0)이 이 점입니다. 기계 원점도 같은 곳에 맞추세요.';
   if(g){ const J=g.job, cl=J.cuts.reduce((s,c)=>s+c.len,0);
     $('stats').innerHTML=`<span>LED 홀</span><span>${J.holes.length}개 × ${J.p.holeD}φ</span><span>외곽</span><span>${J.cuts.length}개 · ${cl.toFixed(0)} mm</span><span>절입</span><span>${J.passes.length}회 (${J.depth.toFixed(2)} mm)</span><span>예상 시간</span><span>약 ${Math.ceil(g.minutes)}분</span><span>G-code</span><span>${g.text.split('\n').length-1}줄</span>`+(g.parts.length>1?`<span>공구</span><span>${g.parts.map(q=>'T'+q.gid+' Ø'+q.tool).join(' → ')}</span>`:'');
@@ -9161,6 +9166,11 @@ function commonSettings(items){ const box=document.createElement('div'); box.cla
   const open=()=>{ renderGroups(true); d.showModal(); }; $('toolBtn').onclick=open; $('toolBtn2').onclick=open; $('toolClose').onclick=()=>d.close();
   d.addEventListener('click',e=>{ if(e.target===d) d.close(); }); })();
 function toolSummary(){ const el=$('toolStats'); if(!el) return; el.innerHTML=TG.map(g=>`<span>T${g.id}</span><span>Ø${esc(String(toolOf(g.id)))} mm</span>`).join('')+`<span>이송 / 하강</span><span>${esc($('feed').value)} / ${esc($('plunge').value)}</span><span>스핀들</span><span>${esc($('rpm').value)} rpm</span><span>드릴</span><span>${esc($('drillStep').value)}mm씩, 후진 Z${esc($('drillRet').value)}</span>`; }
+// LED 홀 / 외곽: fold open on a click of the heading (홍반장 12/2); closed by default, the state is remembered
+for(const s of document.querySelectorAll('section.fold')){ const k='cnc.fold.'+s.dataset.fold; let open=false; try{ open=localStorage.getItem(k)==='1'; }catch(e){} s.classList.toggle('closed',!open);
+  const h=s.querySelector('h2'), tg=()=>{ const o=s.classList.toggle('closed'); try{ localStorage.setItem(k,o?'0':'1'); }catch(e){} }; h.onclick=tg; h.onkeydown=e=>{ if(e.key==='Enter'||e.key===' '){ e.preventDefault(); tg(); } }; }
+function foldSums(b){ const hs=b.holes||[], ls=b.loops||[]; const dr=ls.filter(l=>l.on&&l.drill&&isCircle(l)).length, ct=ls.filter(l=>l.on&&!(l.drill&&isCircle(l))).length;
+  $('holeSum').textContent=hs.length?`${hs.filter(h=>h.on).length}/${hs.length}`:''; $('loopSum').textContent=ls.length?(dr?`드릴 ${dr} · `:'')+`윤곽 ${ct}/${ls.length-ls.filter(l=>l.drill&&isCircle(l)).length}`:''; }
 function setAllCircles(v){ const b=B(); if(!b||!b.loops) return; const cs=b.loops.filter(L=>L.depth>0&&isCircle(L)); if(!cs.length){ toast('안쪽에 원이 없습니다'); return; } pushHist(); for(const L of cs) L.drill=v; buildLoopsUI(); refresh(); toast(`안쪽 원 ${cs.length}개를 ${v?'드릴(중심 찍기)':'엔드밀(안쪽 윤곽)'}로 가공합니다`); }
 $('circDrill').onclick=()=>setAllCircles(true); $('circMill').onclick=()=>setAllCircles(false);
 $('holeMode').onchange=()=>{ try{localStorage.setItem('cnc.holeMode',$('holeMode').value);}catch(e){} refresh(); }; try{ const v=localStorage.getItem('cnc.holeMode'); if(v) $('holeMode').value=v; }catch(e){}
