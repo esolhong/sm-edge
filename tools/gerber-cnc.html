@@ -7714,6 +7714,8 @@ section.fold.closed>*:not(h2){display:none!important}
 aside>section+section{border-top:2px solid var(--line);padding-top:12px}
 aside>section>h2{color:var(--fg);font-size:12px}
 #loops{max-height:380px}
+.ordb{display:inline-flex;gap:3px;align-items:center;font-size:12px;color:var(--muted)}
+.ordb button{width:auto;padding:1px 6px;font-size:11px}
 .lsep{grid-column:1/-1;border-top:1px dashed var(--line);margin:6px 0 2px;padding-top:4px;font-size:11px;font-weight:600;color:var(--muted)}
 .grow{display:grid;grid-template-columns:14px 24px 1fr auto auto;gap:6px;align-items:center;font-size:12.5px;padding:2px 0}
 .grow>span:nth-child(3){white-space:nowrap}
@@ -7802,7 +7804,7 @@ pre.gc .cur .n{color:inherit}
       <div class="row" style="margin-top:6px" hidden><button id="holesAll">모두 켜기</button><button id="holesNone">모두 끄기</button></div></section>
     <section class="fold" data-fold="loops"><h2 tabindex="0" role="button">외곽 (윤곽선) <span class="fsum" id="loopSum"></span></h2>
       <div class="list" id="loops"></div>
-      <div class="row" style="margin-top:6px"><span class="note">안쪽 원 전부:</span><button id="circDrill">드릴</button><button id="circMill">엔드밀</button></div>
+      <div class="row" style="margin-top:6px"><span class="note">안쪽 원 전부:</span><button id="circDrill">드릴</button><button id="circMill">엔드밀</button><button id="ordReset" title="안쪽 먼저, 외곽 마지막">기본 순서</button></div>
       <p class="note" style="margin-top:6px">기본은 가장 바깥 윤곽(자삽바 포함 PCB 외곽)입니다. 보드 위 선을 클릭해도 켜고 끌 수 있습니다.</p></section>
     <section><h2>도면 편집</h2>
       <div id="editBox"></div>
@@ -8692,6 +8694,11 @@ function gidOf(it){ const g=it&&it.grp||1; return TG.some(x=>x.id===g)?g:1; }
 function gCol(id){ return GCOL[(id-1)%GCOL.length]; }
 function toolOf(id){ const g=TG.find(x=>x.id===id); return id===1||!g||!(g.tool>0)?+$('tool').value:+g.tool; }
 function usedGroups(b){ const s=new Set(); for(const L of b.loops||[]) if(L.on) s.add(gidOf(L)); for(const h of b.holes||[]) if(h.on) s.add(gidOf(h)); return [...s].sort((a,c)=>a-c); }
+// contour cutting order: default inner first, outermost last; ▲▼ in the outline list overrides it (b.cutOrder)
+const isDrillL=L=>!!(L.drill&&isCircle(L));
+function defOrder(b){ return b.loops.filter(L=>!isDrillL(L)).map((L,i)=>[L,i]).sort((a,c)=>c[0].depth-a[0].depth||a[1]-c[1]).map(x=>x[0]); }
+function curOrder(b){ const d=defOrder(b); if(!b.cutOrder) return d; const keep=b.cutOrder.filter(L=>b.loops.includes(L)&&!isDrillL(L)); return [...keep,...d.filter(L=>!keep.includes(L))]; }
+function moveOrder(L,dir){ const b=B(); const o=curOrder(b); const i=o.indexOf(L), j=i+dir; if(i<0||j<0||j>=o.length) return; [o[i],o[j]]=[o[j],o[i]]; b.cutOrder=o; buildLoopsUI(); refresh(); }
 function makeJob(b,gid){ if(gid==null){ const used=usedGroups(b); if(used.length>1){ const Js=used.map(g=>makeJob(b,g)); return {...Js[0],holes:Js.flatMap(j=>j.holes),cuts:Js.flatMap(j=>j.cuts),groups:Js}; } gid=used[0]||1; }
   const p=P(), o=origin(b), toMM=(x,y)=>[(x-o[0])*MM,(y-o[1])*MM]; p.tool=toolOf(gid); p.gid=gid;
   const depth=p.thick+p.over, passes=[]; for(let z=p.step;;z+=p.step){ if(z>=depth-1e-6){passes.push(depth);break;} passes.push(z); }
@@ -8718,7 +8725,7 @@ function makeJob(b,gid){ if(gid==null){ const used=usedGroups(b); if(used.length
     const stages=rough?[{paths:mk(fin/MM),passes:psL,kind:'rough'},{paths:mk(0),passes:dL===depth?finPasses:[dL],kind:'finish'}]:[{paths:mk(0),passes:psL,kind:'one'}];
     for(const [dx,dy] of offs) for(const st of stages) for(const q of st.paths){ const m=q.map(([x,y])=>[x+dx,y+dy]); cuts.push({loop:L,mm:m,len:perim(m),passes:st.passes,kind:st.kind,depth:dL,tabs:L.side==='out'||L.side==='in'?p.tabs:0}); } }
   // inner contours of every copy first, then outer contours
-  cuts.sort((a,c)=>c.loop.depth-a.loop.depth);
+  const ordL=curOrder(b); cuts.sort((a,c)=>ordL.indexOf(a.loop)-ordL.indexOf(c.loop));
   return {p,o,passes,finPasses,depth,holes,cuts,offs,pitch:[pitchX,pitchY],n:[nx,ny],gid};
 }
 // Output follows the shop's existing Mach3 programs (ucamcam output, 2026-11-02): same start/end block, G00/G01 with
@@ -9075,11 +9082,12 @@ function closeBoard(n){ if(!boards[n]) return; delete boards[n]; if(sim){ sim.pl
   if(n===cur||!rest.length){ jobCache=null; select(Object.keys(boards)[0]); } else buildTabs(); }
 function esc(s){return String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));}
 function buildLoopsUI(){const b=B(), el=$('loops'); el.innerHTML=''; if(!b.loops||!b.loops.length){el.innerHTML=b.isNew?'<p class="note">새 도면입니다. 위 도구의 "사각형"이나 "원"으로 외곽을 그리고, "홀 추가"로 홀을 찍으세요. 치수는 그린 뒤 "도면 편집"에서 고칩니다.</p>':'<p class="note">닫힌 윤곽선을 찾지 못했습니다. 외곽 레이어가 있는 거버를 불러와 주세요.</p>'; return;}
-  const isD=L=>!!(L.drill&&isCircle(L)); const ord=[...b.loops.filter(isD),...b.loops.filter(L=>!isD(L))]; let sec=null;
+  const isD=L=>!!(L.drill&&isCircle(L)); const ord=[...b.loops.filter(isD),...curOrder(b)]; const onC=curOrder(b).filter(L=>L.on); let sec=null;
   for(const L of ord){ const k=isD(L)?'d':'c'; if(k!==sec&&ord.some(isD)){ sec=k; const s=document.createElement('div'); s.className='lsep'; s.textContent=k==='d'?'드릴 (중심 찍기)':'윤곽'; el.appendChild(s); } const [x0,y0,x1,y1]=L.box; const row=document.createElement('div'); row.className='item';
     row.innerHTML=`<input type="checkbox" id="lp${L.id}" ${L.on?'checked':''}><label for="lp${L.id}">${isCircle(L)?'원':'윤곽'} ${L.id} <span class="m">${isCircle(L)?'Ø'+circleOf(L)[2].toFixed(2):((x1-x0)*MM).toFixed(1)+'×'+((y1-y0)*MM).toFixed(1)}</span><span class="gtag" style="color:${gCol(gidOf(L))}">T${gidOf(L)}</span></label><select aria-label="가공 위치"><option value="out">바깥</option><option value="in">안쪽 (엔드밀)</option><option value="on">선 위</option>${isCircle(L)?'<option value="drill">드릴 (중심 찍기)</option>':''}</select>`;
     const sub=document.createElement('div'); sub.className='sub';
-    sub.innerHTML=`<select aria-label="절삭 방향"><option value="">방향: 기본</option><option value="cw">시계 방향 (CW)</option><option value="ccw">반시계 (CCW)</option></select><label class="chk"><input type="checkbox"> 황삭+정삭</label><label class="chk fin">정삭 두께 <input type="number" step="0.05" min="0.05" style="width:58px;font-size:12px;padding:2px 4px"> mm</label>`;
+    sub.innerHTML=`<select aria-label="절삭 방향"><option value="">방향: 기본</option><option value="cw">시계 방향 (CW)</option><option value="ccw">반시계 (CCW)</option></select><label class="chk"><input type="checkbox"> 황삭+정삭</label><label class="chk fin">정삭 두께 <input type="number" step="0.05" min="0.05" style="width:58px;font-size:12px;padding:2px 4px"> mm</label>${isD(L)?'':`<span class="ordb">순서 <b>${onC.indexOf(L)+1||'-'}</b> <button data-o="-1" title="먼저 가공">▲</button><button data-o="1" title="나중에 가공">▼</button></span>`}`;
+    sub.querySelectorAll('.ordb button').forEach(bt=>bt.onclick=()=>moveOrder(L,+bt.dataset.o));
     const dbox=drillInputs([L]); const ds=sub.querySelector('select'), rc=sub.querySelector('input'), fi=sub.querySelector('.fin input'), fl=sub.querySelector('.fin');
     const syncSub=()=>{ const autoCW=(L.side==='in')===($('dir').value!=='climb'); ds.options[0].textContent=`방향: 기본 (${L.side==='on'?'-':autoCW?'시계':'반시계'})`; ds.value=L.dir||''; rc.checked=roughOf(L); rc.disabled=L.side==='on'; fl.hidden=!roughOf(L); fi.value=L.fin!=null?L.fin:(+$('finAllow').value||0.2); sub.hidden=!L.on||!!L.drill; dbox.hidden=!(L.on&&L.drill&&isCircle(L)); };
     ds.onchange=()=>{ L.dir=ds.value||null; refresh(); }; rc.onchange=()=>{ L.rough=rc.checked; syncSub(); refresh(); }; fi.onchange=()=>{ const v=parseFloat(fi.value); L.fin=v>0?v:null; refresh(); };
@@ -9172,6 +9180,7 @@ for(const s of document.querySelectorAll('section.fold')){ const k='cnc.fold.'+s
 function foldSums(b){ const hs=b.holes||[], ls=b.loops||[]; const dr=ls.filter(l=>l.on&&l.drill&&isCircle(l)).length, ct=ls.filter(l=>l.on&&!(l.drill&&isCircle(l))).length;
   $('holeSum').textContent=hs.length?`${hs.filter(h=>h.on).length}/${hs.length}`:''; $('loopSum').textContent=ls.length?(dr?`드릴 ${dr} · `:'')+`윤곽 ${ct}/${ls.length-ls.filter(l=>l.drill&&isCircle(l)).length}`:''; }
 function setAllCircles(v){ const b=B(); if(!b||!b.loops) return; const cs=b.loops.filter(L=>L.depth>0&&isCircle(L)); if(!cs.length){ toast('안쪽에 원이 없습니다'); return; } pushHist(); for(const L of cs) L.drill=v; buildLoopsUI(); refresh(); toast(`안쪽 원 ${cs.length}개를 ${v?'드릴(중심 찍기)':'엔드밀(안쪽 윤곽)'}로 가공합니다`); }
+$('ordReset').onclick=()=>{ const b=B(); if(!b) return; b.cutOrder=null; buildLoopsUI(); refresh(); toast('윤곽 순서를 기본(안쪽 먼저, 외곽 마지막)으로 돌렸습니다'); };
 $('circDrill').onclick=()=>setAllCircles(true); $('circMill').onclick=()=>setAllCircles(false);
 $('holeMode').onchange=()=>{ try{localStorage.setItem('cnc.holeMode',$('holeMode').value);}catch(e){} refresh(); }; try{ const v=localStorage.getItem('cnc.holeMode'); if(v) $('holeMode').value=v; }catch(e){}
 function buildHolesUI(){ const b=B(), el=$('holeList'), all=$('holesChk'); if(!el||!b) return; const hs=b.holes||[]; const on=hs.filter(h=>h.on).length;
@@ -9212,7 +9221,7 @@ $('zipBtn').onclick=async()=>{const b=B(); if(!b||!b._g||b.isNc) return; await s
 const SETTING_IDS=['preset',...PKEYS,'holeSrc','holeMode','tcMode','startCode','tcCode','endCode','originSel','startSel','nx','ny','gx','gy','rectR'];
 function projectJSON(b){ const st={}; for(const id of SETTING_IDS) if($(id)) st[id]=$(id).value;
   return {app:'일렉트레이너 CNC CAM',version:1,name:b.name,savedAt:new Date().toISOString(),kind:b.isDxf?'drawing':'gerber',ext:b.ext,rotA:b.rotA||0,org:b.org||null,settings:st,
-    loops:b.loops.map(L=>({pts:L.pts.map(([x,y])=>[Math.round(x*10)/10,Math.round(y*10)/10]),on:L.on,side:L.side,dir:L.dir||null,rough:L.rough,start:L.start?L.start.slice():null,fin:L.fin??null,drill:!!L.drill,dd:L.dd??null,ds:L.ds??null,dr:L.dr??null,grp:L.grp||1,cd:L.cd??null,shape:L.shape||null})),
+    loops:b.loops.map(L=>({pts:L.pts.map(([x,y])=>[Math.round(x*10)/10,Math.round(y*10)/10]),on:L.on,side:L.side,dir:L.dir||null,rough:L.rough,start:L.start?L.start.slice():null,fin:L.fin??null,drill:!!L.drill,dd:L.dd??null,ds:L.ds??null,dr:L.dr??null,grp:L.grp||1,cd:L.cd??null,ord:b.cutOrder?b.cutOrder.indexOf(L):-1,shape:L.shape||null})),
     holes:b.holes.map(h=>({x:h.x,y:h.y,ref:h.ref,on:h.on,user:!!h.user,d:h.d,dd:h.dd??null,ds:h.ds??null,dr:h.dr??null,grp:h.grp||1})),groups:TG}; }
 $('projBtn').onclick=async()=>{const b=B(); if(!b||!b.loops||b.isNc){toast('저장할 작업이 없습니다'); return;} const zip=new JSZip();
   zip.file('cncproject.json',JSON.stringify(projectJSON(b))); for(const [fn,bytes] of Object.entries(b.files||{})) zip.file('src/'+fn,bytes);
@@ -9222,7 +9231,7 @@ async function loadCamProject(zip,fallbackName){ const P=JSON.parse(await zip.fi
   let name=P.name||fallbackName; while(boards[name]) name+=' (2)';
   let b; if(P.kind==='gerber'&&Object.keys(files).length){ b=buildBoard(name,files); } else { b={name,files:{},layers:{},srcNames:{},ext:P.ext,isDxf:true,dxfHoles:[]}; }
   b.ext=P.ext||b.ext; b.comps=[]; b.fromProject=true; b.rotA=P.rotA||0; b.org=P.org||null;
-  b.loops=P.loops.map(L=>({pts:L.pts,on:L.on,side:L.side,dir:L.dir||null,rough:L.rough,start:L.start?L.start.slice():null,fin:L.fin??null,drill:!!L.drill,dd:L.dd??undefined,ds:L.ds??undefined,dr:L.dr??undefined,grp:L.grp||1,cd:L.cd??undefined,shape:L.shape||undefined})); relayout(b);
+  b.loops=P.loops.map(L=>({pts:L.pts,on:L.on,side:L.side,dir:L.dir||null,rough:L.rough,start:L.start?L.start.slice():null,fin:L.fin??null,drill:!!L.drill,dd:L.dd??undefined,ds:L.ds??undefined,dr:L.dr??undefined,grp:L.grp||1,cd:L.cd??undefined,ord:L.ord,shape:L.shape||undefined})); if(b.loops.some(L=>L.ord>=0)) b.cutOrder=b.loops.filter(L=>L.ord>=0).sort((a,c)=>a.ord-c.ord); relayout(b);
   b.holes=P.holes.map(h=>({...h,keep:true,key:Math.round(h.x)+','+Math.round(h.y)})); if(Array.isArray(P.groups)&&P.groups.length&&P.groups[0].id===1){ TG=P.groups; saveTG(); }
   for(const [id,v] of Object.entries(P.settings||{})) if($(id)) $(id).value=v;
   boards[name]=b; return name; }
