@@ -7779,10 +7779,6 @@ pre.gc .cur .n{color:inherit}
 <div class="tabs" id="tabs"></div>
 <main>
   <aside id="left">
-    <section><h2>외곽 (윤곽선)</h2>
-      <div class="list" id="loops"></div>
-      <div class="row" style="margin-top:6px"><span class="note">안쪽 원 전부:</span><button id="circDrill">드릴</button><button id="circMill">엔드밀</button></div>
-      <p class="note" style="margin-top:6px">기본은 가장 바깥 윤곽(자삽바 포함 PCB 외곽)입니다. 보드 위 선을 클릭해도 켜고 끌 수 있습니다.</p></section>
     <section><h2>가공 그룹 (공구)</h2>
       <div class="list" id="grpList"></div>
       <div class="row" style="margin-top:6px"><button id="grpAdd">+ 그룹 추가</button><select id="tcMode" aria-label="공구 교환 방식"><option value="one">한 파일 (공구 교환 때 멈춤)</option><option value="split">공구별 파일 따로</option></select></div>
@@ -7799,6 +7795,10 @@ pre.gc .cur .n{color:inherit}
       <p class="note" id="holeNote" style="margin-top:6px"></p>
       <div class="item" style="margin-top:4px;font-weight:600"><input type="checkbox" id="holesChk"><label for="holesChk">전체</label><span class="m" id="holesCnt"></span></div><div class="list" id="holeList"></div>
       <div class="row" style="margin-top:6px" hidden><button id="holesAll">모두 켜기</button><button id="holesNone">모두 끄기</button></div></section>
+    <section><h2>외곽 (윤곽선)</h2>
+      <div class="list" id="loops"></div>
+      <div class="row" style="margin-top:6px"><span class="note">안쪽 원 전부:</span><button id="circDrill">드릴</button><button id="circMill">엔드밀</button></div>
+      <p class="note" style="margin-top:6px">기본은 가장 바깥 윤곽(자삽바 포함 PCB 외곽)입니다. 보드 위 선을 클릭해도 켜고 끌 수 있습니다.</p></section>
     <section><h2>도면 편집</h2>
       <div id="editBox"></div>
       <div class="row" style="margin-top:8px"><label for="rectR" class="note">새 사각형 모서리 R</label><input type="number" id="rectR" value="0" step="0.5" min="0"><span class="note">mm</span></div></section>
@@ -9070,8 +9070,8 @@ function closeBoard(n){ if(!boards[n]) return; delete boards[n]; if(sim){ sim.pl
   if(n===cur||!rest.length){ jobCache=null; select(Object.keys(boards)[0]); } else buildTabs(); }
 function esc(s){return String(s).replace(/[&<>"]/g,m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[m]));}
 function buildLoopsUI(){const b=B(), el=$('loops'); el.innerHTML=''; if(!b.loops||!b.loops.length){el.innerHTML=b.isNew?'<p class="note">새 도면입니다. 위 도구의 "사각형"이나 "원"으로 외곽을 그리고, "홀 추가"로 홀을 찍으세요. 치수는 그린 뒤 "도면 편집"에서 고칩니다.</p>':'<p class="note">닫힌 윤곽선을 찾지 못했습니다. 외곽 레이어가 있는 거버를 불러와 주세요.</p>'; return;}
-  const isD=L=>!!(L.drill&&isCircle(L)); const ord=[...b.loops.filter(L=>!isD(L)),...b.loops.filter(isD)]; let sepDone=false;
-  for(const L of ord){ if(isD(L)&&!sepDone){ sepDone=true; const s=document.createElement('div'); s.className='lsep'; s.textContent='드릴 (중심 찍기)'; el.appendChild(s); } const [x0,y0,x1,y1]=L.box; const row=document.createElement('div'); row.className='item';
+  const isD=L=>!!(L.drill&&isCircle(L)); const ord=[...b.loops.filter(isD),...b.loops.filter(L=>!isD(L))]; let sec=null;
+  for(const L of ord){ const k=isD(L)?'d':'c'; if(k!==sec&&ord.some(isD)){ sec=k; const s=document.createElement('div'); s.className='lsep'; s.textContent=k==='d'?'드릴 (중심 찍기)':'윤곽'; el.appendChild(s); } const [x0,y0,x1,y1]=L.box; const row=document.createElement('div'); row.className='item';
     row.innerHTML=`<input type="checkbox" id="lp${L.id}" ${L.on?'checked':''}><label for="lp${L.id}">${isCircle(L)?'원':'윤곽'} ${L.id} <span class="m">${isCircle(L)?'Ø'+circleOf(L)[2].toFixed(2):((x1-x0)*MM).toFixed(1)+'×'+((y1-y0)*MM).toFixed(1)}</span><span class="gtag" style="color:${gCol(gidOf(L))}">T${gidOf(L)}</span></label><select aria-label="가공 위치"><option value="out">바깥</option><option value="in">안쪽 (엔드밀)</option><option value="on">선 위</option>${isCircle(L)?'<option value="drill">드릴 (중심 찍기)</option>':''}</select>`;
     const sub=document.createElement('div'); sub.className='sub';
     sub.innerHTML=`<select aria-label="절삭 방향"><option value="">방향: 기본</option><option value="cw">시계 방향 (CW)</option><option value="ccw">반시계 (CCW)</option></select><label class="chk"><input type="checkbox"> 황삭+정삭</label><label class="chk fin">정삭 두께 <input type="number" step="0.05" min="0.05" style="width:58px;font-size:12px;padding:2px 4px"> mm</label>`;
