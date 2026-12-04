@@ -7861,6 +7861,7 @@ pre.gc .cur .n{color:inherit}
         <label for="drillDepth" title="드릴(중심 찍기) 전체 깊이. 0이면 절입 깊이(재료 두께+관통 여유)만큼">드릴 깊이</label><span><input type="number" id="drillDepth" value="0" step="0.5" min="0"><span class="u">mm</span></span>
         <label for="drillStep" title="한 번에 내려가는 깊이. 이만큼 전진하고 후진 높이로 올라갔다가 다시 내려가기를 드릴 깊이까지 반복">드릴 1회 전진</label><span><input type="number" id="drillStep" value="2" step="0.5" min="0.1"><span class="u">mm</span></span>
         <label for="drillRet" title="한 번 찍고 칩을 빼려고 올라가는 Z 높이 (재료 윗면 Z0 기준)">드릴 후진 높이 Z</label><span><input type="number" id="drillRet" value="5" step="0.5" min="0"><span class="u">mm</span></span>
+        <label for="drillDwell" title="최종 깊이에 닿은 뒤 머무는 시간 (찌꺼기 없이 깨끗하게). G04 P초">드릴 바닥 대기</label><span><input type="number" id="drillDwell" value="0" step="0.1" min="0"><span class="u">초</span></span>
         <label for="finAllow" title="황삭+정삭 윤곽의 기본 정삭 두께 (황삭이 측면에 남겨 두는 두께). 윤곽마다 왼쪽 목록에서 따로 정할 수 있습니다">정삭 두께 (측면)</label><span><input type="number" id="finAllow" value="0.2" step="0.05" min="0"><span class="u">mm</span></span>
         <label for="nTabs">고정 브리지 개수</label><span><input type="number" id="nTabs" value="4" step="1" min="0"><span class="u">개/외곽</span></span>
         <label for="tabW">브리지 폭</label><span><input type="number" id="tabW" value="3" step="0.5"><span class="u">mm</span></span>
@@ -8639,7 +8640,7 @@ function buildDxfBoard(name,text){ const r=parseDXF(text); const layers={outline
 
 /* ---------- job ---------- */
 function B(){return boards[cur];}
-const P=()=>({tool:+$('tool').value,thick:+$('thick').value,over:+$('over').value,step:+$('step').value,feed:+$('feed').value,plunge:+$('plunge').value,rpm:+$('rpm').value,safe:+$('safe').value,dwell:Math.max(0,+$('dwell').value||0),dir:$('dir').value,tabs:Math.max(0,Math.round(+$('nTabs').value||0)),tabW:+$('tabW').value,tabH:+$('tabH').value,holeD:+$('holeD').value,finAllow:Math.max(0,+$('finAllow').value||0),finStep:0,drillDepth:Math.max(0,+$('drillDepth').value||0),drillStep:Math.max(0.1,+$('drillStep').value||2),drillRet:Math.max(0,+$('drillRet').value||0),holeMode:$('holeMode').value,filletR:Math.max(0,+$('filletR').value||0)});
+const P=()=>({tool:+$('tool').value,thick:+$('thick').value,over:+$('over').value,step:+$('step').value,feed:+$('feed').value,plunge:+$('plunge').value,rpm:+$('rpm').value,safe:+$('safe').value,dwell:Math.max(0,+$('dwell').value||0),dir:$('dir').value,tabs:Math.max(0,Math.round(+$('nTabs').value||0)),tabW:+$('tabW').value,tabH:+$('tabH').value,holeD:+$('holeD').value,finAllow:Math.max(0,+$('finAllow').value||0),finStep:0,drillDepth:Math.max(0,+$('drillDepth').value||0),drillStep:Math.max(0.1,+$('drillStep').value||2),drillRet:Math.max(0,+$('drillRet').value||0),holeMode:$('holeMode').value,filletR:Math.max(0,+$('filletR').value||0),drillDwell:Math.max(0,+$('drillDwell').value||0)});
 // per-outline machining: direction (auto follows the default cut direction) and rough+finish (inside outlines default to it, outside cut in one go)
 const roughOf=L=>L.side!=='on'&&(L.rough==null?L.side==='in':!!L.rough);
 function prepare(b){
@@ -8752,8 +8753,8 @@ function gcodeOne(b,J,first,last){ const p=J.p, L=[]; let t=0; const out=s=>L.pu
       // peck drilling: the depth split into equal pecks, retracting to the set height between pecks (2T: 2 × 1.25 mm, back to Z2)
       // peck: advance drillStep, retract to Z drillRet, rapid back to just above the last depth, repeat to the drill depth
       const dd=h.dd>0?h.dd:p.drillDepth, ds=h.ds>0?h.ds:p.drillStep, dr=h.dr!=null&&h.dr!==''&&h.dr>=0?+h.dr:p.drillRet; const D=dd>0?dd:J.depth, zs=[]; for(let z=ds;;z+=ds){ if(z>=D-1e-6){zs.push(D);break;} zs.push(z); }
-      zs.forEach((z,k)=>{ if(k>0) out(`G00 ${XY(cx,cy)} Z${f3(-zs[k-1]+0.2)} `); out(`G01 ${XY(cx,cy)} Z${f3(-z)} F${p.plunge} `); if(k<zs.length-1) out(`G00 ${XY(cx,cy)} Z${f3(dr)} `); });
-      out(`G00 ${XY(cx,cy)} Z${safe} `); t+=(D+zs.length*(dr+0.2))*2/p.plunge+0.02; continue; }
+      zs.forEach((z,k)=>{ if(k>0) out(`G00 ${XY(cx,cy)} Z${f3(-zs[k-1]+0.2)} `); out(`G01 ${XY(cx,cy)} Z${f3(-z)} F${p.plunge} `); if(k<zs.length-1) out(`G00 ${XY(cx,cy)} Z${f3(dr)} `); else if(p.drillDwell>0) out(`G04 P${+p.drillDwell.toFixed(2)}`); });
+      out(`G00 ${XY(cx,cy)} Z${safe} `); t+=(D+zs.length*(dr+0.2))*2/p.plunge+0.02+p.drillDwell/60; continue; }
     // helix down at most 1 mm per turn, then one full turn at depth, in 180° R-arcs
     const pitch=Math.min(p.step,1), turns=Math.max(1,Math.ceil(J.depth/pitch)), A=[cx+hR,cy], Bp=[cx-hR,cy];
     out(`G00 ${XY(...A)} Z${safe} `); out(`G00 ${XY(...A)} Z3.000 `); out(`G01 ${XY(...A)} Z0.000 F${p.plunge} `);
@@ -9113,11 +9114,12 @@ async function select(n){cur=n; selset.clear(); meas.a=meas.b=meas.hover=null; b
   prepare(b); buildLoopsUI(); refresh(); fit();
   if(!b.comps){ $('busy').hidden=false; await new Promise(r=>setTimeout(r,30)); try{ await extract(b); }catch(e){ console.error(e); b.comps=[]; } $('busy').hidden=true; computeHoles(b); if(!b.holes.length&&$('holeSrc').value==='dip2'&&b.comps.some(c=>!c.tht&&c.pads.length===2)){ $('holeSrc').value='smd2'; computeHoles(b); toast('DIP LED가 없어서 SMD 2패드 부품 중심을 홀로 잡았습니다'); } if(B()===b) refresh(); } }
 // diffuser plate: 2T polycarbonate (PC) — keep the feed up so the chips do not melt and weld, 2.5φ holes plunged straight with the 2.5 end mill (홍반장 2026-11-02); bakelite: 3.3φ LED holes by helix
-const BASE={tool:2.5,over:0.3,rpm:18000,dwell:5,safe:10,dir:'conv',nTabs:0,tabW:3,tabH:1,finAllow:0.2,drillDepth:0,drillStep:2,drillRet:5,filletR:0};
-const PRESETS={diff2:{...BASE,thick:2,over:0.5,step:2.5,feed:500,plunge:100,holeD:2.5,filletR:0.5},plate:{...BASE,thick:8,step:2,feed:500,plunge:100,holeD:3.3},etc:{...BASE,thick:5,step:2,feed:500,plunge:100,holeD:3.3}};
+const BASE={tool:2.5,over:0.3,rpm:18000,dwell:5,safe:10,dir:'conv',nTabs:0,tabW:3,tabH:1,finAllow:0.2,drillDepth:0,drillStep:2,drillRet:5,filletR:0,drillDwell:0};
+const PRESETS={diff2:{...BASE,thick:2,over:0.5,step:2.5,feed:500,plunge:100,holeD:2.5,filletR:0.5,drillStep:1.1,drillRet:5,drillDwell:0.2},plate:{...BASE,thick:8,step:2,feed:500,plunge:100,holeD:3.3},etc:{...BASE,thick:5,step:2,feed:500,plunge:100,holeD:3.3}};
 const PKEYS=Object.keys(PRESETS.plate);
 // each job type remembers the last values used with it (this browser only), and the last job type is the start-up choice
 const store={get(k){try{return JSON.parse(localStorage.getItem('ecam2.'+k));}catch(e){return null;}}, set(k,v){try{localStorage.setItem('ecam2.'+k,JSON.stringify(v));}catch(e){}}};
+try{ if(!localStorage.getItem('cnc.mig1204')){ const s=store.get('preset.diff2'); if(s){ delete s.drillStep; delete s.drillRet; delete s.drillDwell; store.set('preset.diff2',s); } localStorage.setItem('cnc.mig1204','1'); } }catch(e){}
 function presetVals(name){ const s={...(store.get('preset.'+name)||{})}; if(s.finAllow==null) delete s.dir; return {...PRESETS[name],...s}; }
 function applyPreset(name){ if(!PRESETS[name]) name='plate'; $('preset').value=name; const v=presetVals(name); for(const k of PKEYS) if($(k)&&v[k]!=null) $(k).value=v[k]; syncFillet(); store.set('last',name); }
 function savePreset(){ const name=$('preset').value; if(!PRESETS[name]) return; const v={}; for(const k of PKEYS) v[k]=$(k).type==='number'?+$(k).value:$(k).value; store.set('preset.'+name,v); }
@@ -9129,7 +9131,7 @@ $('presetReset').onclick=()=>{const n=$('preset').value; store.set('preset.'+n,n
 applyPreset(store.get('last')||'plate');
 for(const id of ['nx','ny','gx','gy']) $(id).addEventListener('change',()=>{refresh(); fit();});
 $('dir').addEventListener('change',()=>buildLoopsUI()); $('finAllow').addEventListener('change',()=>buildLoopsUI());
-for(const id of ['tool','thick','over','step','feed','plunge','rpm','dwell','safe','dir','nTabs','tabW','tabH','holeD','finAllow','drillDepth','drillStep','drillRet','filletR']) $(id).addEventListener('change',()=>{ savePreset(); refresh(); });
+for(const id of ['tool','thick','over','step','feed','plunge','rpm','dwell','safe','dir','nTabs','tabW','tabH','holeD','finAllow','drillDepth','drillStep','drillRet','filletR','drillDwell']) $(id).addEventListener('change',()=>{ savePreset(); refresh(); });
 $('holeSrc').onchange=()=>{const b=B(); computeHoles(b); refresh();};
 function drillInputs(items,onChange){ const box=document.createElement('div'); box.className='drillset'; box.style.cssText='grid-column:2/-1;display:grid;grid-template-columns:auto 64px auto;justify-content:start;gap:3px 6px;align-items:center;font-size:12px;margin-top:4px';
   const F=[['dd','깊이','drillDepth'],['ds','1회 전진','drillStep'],['dr','후진 Z','drillRet']];
@@ -9172,7 +9174,7 @@ function commonSettings(items){ const box=document.createElement('div'); box.cla
 (function(){ const d=document.createElement('dialog'); d.id='toolDlg';
   d.innerHTML='<div class="dh"><b>공구 설정</b><button id="toolClose" style="width:auto">닫기</button></div><div class="tabs" role="tablist"><button role="tab" data-p="0" aria-selected="true">공구·가공 조건</button><button role="tab" data-p="1">가공 그룹</button><button role="tab" data-p="2">시작·끝 코드</button></div><div class="pane"><div class="params" id="tdParams"></div></div><div class="pane" hidden></div><div class="pane" hidden></div>';
   document.body.appendChild(d); const panes=d.querySelectorAll('.pane'), grid=d.querySelector('#tdParams');
-  for(const id of ['tool','feed','plunge','rpm','dwell','safe','dir','finAllow','drillDepth','drillStep','drillRet','nTabs','tabW','tabH']){ const l=document.querySelector(`label[for="${id}"]`); if(!l) continue; const ctl=l.nextElementSibling; grid.append(l,ctl); }
+  for(const id of ['tool','feed','plunge','rpm','dwell','safe','dir','finAllow','drillDepth','drillStep','drillRet','drillDwell','nTabs','tabW','tabH']){ const l=document.querySelector(`label[for="${id}"]`); if(!l) continue; const ctl=l.nextElementSibling; grid.append(l,ctl); }
   const gs=$('grpList').closest('section'), ts=$('startCode').closest('section'); panes[1].appendChild(gs); panes[2].appendChild(ts);
   for(const tb of d.querySelectorAll('[role=tab]')) tb.onclick=()=>{ d.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===tb)); panes.forEach((p,i)=>p.hidden=String(i)!==tb.dataset.p); };
   const open=()=>{ renderGroups(true); d.showModal(); }; $('toolBtn').onclick=open; $('toolBtn2').onclick=open; $('toolClose').onclick=()=>d.close();
