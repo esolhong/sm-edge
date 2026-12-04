@@ -9206,16 +9206,16 @@ async function saveFile(filename,data){
   if(dl){ try{ await dl.save({filename,data}); toast(filename+' 저장했습니다'); return; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return;} if(e&&e.code==='rate_limited'){toast('잠시 후 다시 눌러 주세요');return;} } }
   try{ const blob=data instanceof Blob?data:new Blob([data]); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); toast(filename+' 저장을 시작했습니다'); }
   catch(e){ toast('이 화면에서는 파일 저장이 안 됩니다. G-code 복사를 쓰세요.'); } }
-async function saveNc(base,text){ if(dl){ try{ await dl.save({filename:base+'.nc',data:text}); toast(base+'.nc 저장했습니다'); return true; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return false;} if(e&&e.code==='rate_limited'){toast('잠시 후 다시 눌러 주세요');return false;} }
+async function saveNc(base,text){ if(dl){ try{ await dl.save({filename:base+'.NC',data:text}); toast(base+'.NC 저장했습니다'); return true; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return false;} if(e&&e.code==='rate_limited'){toast('잠시 후 다시 눌러 주세요');return false;} }
     try{ await dl.save({filename:base+'.txt',data:text}); toast(base+'.txt 저장했습니다'); return true; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return false;} } }
-  await saveFile(base+'.nc',new Blob([text],{type:'text/plain'})); await new Promise(r=>setTimeout(r,400)); return true; }
+  await saveFile(base+'.NC',new Blob([text],{type:'text/plain'})); await new Promise(r=>setTimeout(r,400)); return true; }
 $('saveBtn').onclick=async()=>{const b=B(); if(!b||!b._g) return; if(b.isNc){toast('불러온 G-code는 보기·시뮬레이션 전용입니다'); return;} const base=b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T';
   if(b._g.parts&&b._g.parts.length>1&&$('tcMode').value==='split'){ for(const q of b._g.parts){ if(!(await saveNc(base+'_T'+q.gid+'_D'+q.tool,q.text))) return; } toast(`공구별 ${b._g.parts.length}개 파일을 저장했습니다`); return; } // G-code is saved as .nc (the shop's Mach3 convention); if the viewer refuses that extension, it goes inside the ZIP
   // never zipped: inside claude.ai the save prompt refuses the .nc extension, so the same text goes out as .txt (Mach3 loads .txt G-code as is);
   // the page opened as a local file saves .nc directly
-  if(dl){ try{ await dl.save({filename:base+'.nc',data:b._g.text}); toast(base+'.nc 저장했습니다'); return; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return;} if(e&&e.code==='rate_limited'){toast('잠시 후 다시 눌러 주세요');return;} }
+  if(dl){ try{ await dl.save({filename:base+'.NC',data:b._g.text}); toast(base+'.NC 저장했습니다'); return; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return;} if(e&&e.code==='rate_limited'){toast('잠시 후 다시 눌러 주세요');return;} }
     try{ await dl.save({filename:base+'.txt',data:b._g.text}); toast(base+'.txt 저장했습니다 (Mach3에서 그대로 열림, 필요하면 .nc로 이름만 바꾸세요)'); return; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return;} if(e&&e.code==='rate_limited'){toast('잠시 후 다시 눌러 주세요');return;} } }
-  saveFile(base+'.nc',new Blob([b._g.text],{type:'text/plain'})); };
+  saveFile(base+'.NC',new Blob([b._g.text],{type:'text/plain'})); };
 $('zipBtn').onclick=async()=>{const b=B(); if(!b||!b._g||b.isNc) return; await saveZip(b,b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T');};
 /* ---------- CAM project: edits + settings + source, separate from the NC output ---------- */
 const SETTING_IDS=['preset',...PKEYS,'holeSrc','holeMode','tcMode','startCode','tcCode','endCode','originSel','startSel','nx','ny','gx','gy','rectR'];
