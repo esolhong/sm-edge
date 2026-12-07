@@ -134,7 +134,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       </div></div>
     <div class="dd"><button class="ddb primary" aria-haspopup="true" aria-expanded="false">저장 ▾</button>
       <div class="ddm right" hidden role="menu">
-        <button id="smtBtn" role="menuitem">칩마운터 CSV<small>Designator · Package · Mid X · Mid Y · Layer · Rotation · Comment (UTF-8)</small></button>
+        <button id="smtBtn" role="menuitem">칩마운터 CSV<small>Designator · Package · Mid X · Mid Y · Layer · Rotation · Comment (UTF-8, 첫 줄 제목, XY 소수 2자리 절삭)</small></button>
         <button id="csvBtn" role="menuitem">파트리스트 CSV<small>레퍼런스 · 좌표 · 회전 · 값 · 마킹</small></button>
         <button id="typeZipBtn" role="menuitem" hidden>종류별 파트리스트 ZIP<small>여러 종류 어레이 · 종류마다 CSV 하나씩</small></button>
         <button id="copyBtn" role="menuitem">CSV 복사<small>엑셀에 바로 붙여넣기</small></button>
@@ -1360,12 +1360,12 @@ function boardTypes(b){ if(!b||!b.regions) return []; const cs=b.comps||[];
 const typeOfBoard=(b,id)=>{ const t=boardTypes(b).find(t=>t.ids.includes(id)); return t?t.key:''; };
 function typeLabel(t){ return '종류 '+t.key+(t.name?' '+t.name:''); }
 function buildTypeList(){ const b=B(), el=$('typeList'), T=boardTypes(b); $('typeZipBtn').hidden=T.length<2; if(!b||!b.comps||!T.length){ el.hidden=true; el.innerHTML=''; return; }
-  el.hidden=false; el.innerHTML=(T.length>1?'<div class="tlh">보드 종류별 파트리스트 <small>종류마다 대표 보드 하나만 뽑으면 됩니다</small></div>':'<div class="tlh">내부 보드 이름</div>')+'<div class="row" style="margin:4px 0"><button id="typeRead" title="종류마다 대표 보드의 실크를 Claude가 읽어 이름 칸을 채웁니다">실크에서 보드 이름 읽기</button><button id="refRead" title="보드마다 따로 실크에서 레퍼런스(C1, U2…)를 Claude가 읽어 ?번호 부품에 붙입니다">실크에서 레퍼런스 읽기</button></div><div class="row" style="margin:4px 0;align-items:center"><input id="refPrefix" placeholder="머리글자 (예: LED)" style="width:9em" value="'+esc(b.refPrefix||'')+'"><input id="refValue" placeholder="값 (선택, 예: L2835)" style="width:10em" value="'+esc(b.refValue||'')+'"><button id="refAuto" title="실크에 레퍼런스가 없는 부품에 번호를 매깁니다: 아래 줄부터 위로, 줄마다 왼쪽에서 오른쪽으로. 위의 면(TOP/BOTTOM)·SMD/DIP 선택을 따릅니다">레퍼런스 자동부여</button></div><div class="tlh" style="margin-top:6px">회전 (릴에 놓인 패드 모양을 누르세요)</div><div class="row" style="margin:4px 0"><button id="ledL" class="ledpick" data-k="IR" title="릴에서 큰 패드가 왼쪽인 부품. 세로로 큰 패드가 아래면 90°"><svg viewBox="0 0 64 26" width="64" height="26" aria-hidden="true"><rect x="2" y="2" width="30" height="22" rx="2" fill="#4caf50"/><rect x="42" y="5" width="18" height="16" rx="2" fill="#81c784"/></svg><span>큰 패드 왼쪽<br>세우면 90°</span></button><button id="ledR" class="ledpick" data-k="WH" title="릴에서 큰 패드가 오른쪽인 부품. 세로로 큰 패드가 아래면 −90°"><svg viewBox="0 0 64 26" width="64" height="26" aria-hidden="true"><rect x="4" y="5" width="18" height="16" rx="2" fill="#81c784"/><rect x="32" y="2" width="30" height="22" rx="2" fill="#4caf50"/></svg><span>큰 패드 오른쪽<br>세우면 −90°</span></button></div>'+T.map(t=>`<div class="tl" data-k="${t.key}"><b>${t.key}</b><span class="tli">보드 ${t.ids.join(', ')} · ${(t.w*MM).toFixed(1)}×${(t.h*MM).toFixed(1)} · 부품 ${t.n}</span><input placeholder="이름 (예: SENSOR B/D)" value="${esc(t.name)}"><div class="row" style="grid-column:1/-1">${t.ids.map(i=>`<button data-b="${i}" aria-pressed="${String(i)===String(b.boardPick)}">보드 ${i}</button>`).join('')}<button data-a="csv">이 종류 CSV 저장</button></div></div>`).join('');
+  el.hidden=false; el.innerHTML=(T.length>1?'<div class="tlh">보드 종류별 파트리스트 <small>종류마다 대표 보드 하나만 뽑으면 됩니다</small></div>':'<div class="tlh">내부 보드 이름</div>')+'<div class="row" style="margin:4px 0"><button id="typeRead" title="종류마다 대표 보드의 실크를 Claude가 읽어 이름 칸을 채웁니다">실크에서 보드 이름 읽기</button><button id="refRead" title="보드마다 따로 실크에서 레퍼런스(C1, U2…)를 Claude가 읽어 ?번호 부품에 붙입니다">실크에서 레퍼런스 읽기</button></div><div class="row" style="margin:4px 0;align-items:center"><input id="refPrefix" placeholder="머리글자 (예: LED)" style="width:9em" value="'+esc(b.refPrefix||'')+'"><input id="refValue" placeholder="값 (선택, 예: L2835)" style="width:10em" value="'+esc(b.refValue||'')+'"><button id="refAuto" title="실크에 레퍼런스가 없는 부품에 번호를 매깁니다: 아래 줄부터 위로, 줄마다 왼쪽에서 오른쪽으로. 위의 면(TOP/BOTTOM)·SMD/DIP 선택을 따릅니다">레퍼런스 자동부여</button></div><div class="tlh" style="margin-top:6px">회전 (릴에 놓인 패드 모양을 누르세요)</div><div class="row" style="margin:4px 0"><button id="ledL" class="ledpick" data-k="IR" title="릴에서 큰 패드가 왼쪽인 부품. 세로로 큰 패드가 아래면 90°"><svg viewBox="0 0 64 26" width="64" height="26" aria-hidden="true"><rect x="2" y="2" width="30" height="22" rx="2" fill="#4caf50"/><rect x="42" y="5" width="18" height="16" rx="2" fill="#81c784"/></svg><span>큰 패드 왼쪽<br>세우면 90°</span></button><button id="ledR" class="ledpick" data-k="WH" title="릴에서 큰 패드가 오른쪽인 부품. 세로로 큰 패드가 아래면 −90°"><svg viewBox="0 0 64 26" width="64" height="26" aria-hidden="true"><rect x="4" y="5" width="18" height="16" rx="2" fill="#81c784"/><rect x="32" y="2" width="30" height="22" rx="2" fill="#4caf50"/></svg><span>큰 패드 오른쪽<br>세우면 −90°</span></button></div>'+T.map(t=>`<div class="tl" data-k="${t.key}"><b>${t.key}</b><span class="tli">보드 ${t.ids.join(', ')} · ${(t.w*MM).toFixed(1)}×${(t.h*MM).toFixed(1)} · 부품 ${t.n}</span><input placeholder="이름 (예: SENSOR B/D)" value="${esc(t.name)}"><div class="row" style="grid-column:1/-1">${t.ids.map(i=>`<button data-b="${i}" aria-pressed="${String(i)===String(b.boardPick)}">보드 ${i}</button>`).join('')}</div></div>`).join('');
   el.querySelectorAll('.tl').forEach(row=>{ const k=row.dataset.k, t=T.find(t=>t.key===k);
     row.querySelector('input').onchange=e=>{ b.typeNames=b.typeNames||{}; const v=e.target.value.trim(); if(v) b.typeNames[k]=v; else delete b.typeNames[k]; boardOptions(); };
     row.querySelector('input').dataset.k=k;
     row.querySelectorAll('[data-b]').forEach(bt=>bt.onclick=()=>{ b.boardPick=bt.dataset.b; boardOptions(); renderTable(); zoomBoard(b,+bt.dataset.b); });
-    row.querySelector('[data-a=csv]').onclick=()=>{ const tt=boardTypes(b).find(x=>x.key===k); saveFile(typeFileName(b,tt),csvText(rowsFor(c=>c.board===tt.rep),typeLabel(tt)+' · 대표 보드 '+tt.rep+' (보드 '+tt.ids.join(',')+')')); }; });
+    if(row.querySelector('[data-a=csv]')) row.querySelector('[data-a=csv]').onclick=()=>{ const tt=boardTypes(b).find(x=>x.key===k); saveFile(typeFileName(b,tt),csvText(rowsFor(c=>c.board===tt.rep),typeLabel(tt)+' · 대표 보드 '+tt.rep+' (보드 '+tt.ids.join(',')+')')); }; });
   $('typeRead').onclick=()=>readTypeNames(b,false); $('refRead').onclick=()=>readRefs(b,false); for(const btn of el.querySelectorAll('.ledpick')){ btn.setAttribute('aria-pressed',String(b.ledKind===btn.dataset.k)); btn.onclick=()=>{ const side=$('sideSel').value, ty=$('typeSel').value, kind=btn.dataset.k; const r=ledRotate(b,c=>(!side||c.side===side)&&(!ty||kindOf(c)===ty),kind,'big');
     if(!r.n){ toast('패드 크기가 다른 2패드 부품을 찾지 못했습니다 (면·SMD/DIP 선택을 확인하세요)'); return; } b.ledKind=kind; for(const x of el.querySelectorAll('.ledpick')) x.setAttribute('aria-pressed',String(x===btn)); renderTable(); updateEditor(); draw();
     toast(`부품 ${r.n}개 회전값을 넣었습니다 (${kind==='IR'?'큰 패드 왼쪽 기준 · 세우면 90°':'큰 패드 오른쪽 기준 · 세우면 −90°'})`+(r.skip?` · 패드 크기가 같은 ${r.skip}개는 그대로`:'')); }; }
@@ -1532,8 +1532,20 @@ $('fit').onclick=fit;
 $('flip').onclick=e=>{flip=!flip; e.target.setAttribute('aria-pressed',flip); setLayers(flip?BOTSET:TOPSET); fit();};
 $('topSet').onclick=()=>setLayers(TOPSET); $('botSet').onclick=()=>setLayers(BOTSET);
 $('allOn').onclick=()=>setLayers([...ORDER.filter(r=>r!=='drill_dwg'),'parts']);
+// fiducial marks on the rail: small round/square copper or mask pads outside every board outline
+function railMarks(b){ const R=b.regions||[], m=1/MM, out=[]; if(!R.length) return out;
+  const inside=(x,y)=>R.some(g=>x>=g.x0-m&&x<=g.x1+m&&y>=g.y0-m&&y<=g.y1+m);
+  for(const r of ['top_cu','bot_cu','top_mask','bot_mask']){ const L=b.layers[r]; if(!L) continue;
+    for(const a in L.flashes){ const ap=L.aps[a]; if(!ap||(ap[0]!=='C'&&ap[0]!=='R')) continue; const w=ap[1]*MM, h=(ap[0]==='R'?ap[2]:ap[1])*MM; if(w<0.5||w>3.5||Math.abs(w-h)>0.3) continue;
+      const v=L.flashes[a]; for(let i=0;i<v.length;i+=2) if(!inside(v[i],v[i+1])) out.push([v[i],v[i+1]]); } }
+  return out; }
+// no rail marks: ORG starts at the centre of the bottom-left part (lowest row, leftmost; TOP parts first, first board)
+function autoOrigin(b){ if(b.origin||!b.comps||!b.comps.length) return; if(b.fromProject&&b.originMode!=='board') return; if(railMarks(b).length) return;
+  const id=Math.min(...b.comps.map(c=>c.board||1)); let cs=b.comps.filter(c=>(c.board||1)===id); const top=cs.filter(c=>c.side==='TOP'); if(top.length) cs=top;
+  const y0=Math.min(...cs.map(c=>c.y)), row=cs.filter(c=>c.y-y0<=1/MM), c=row.reduce((a,c)=>c.x<a.x?c:a);
+  b.origin=[c.x,c.y]; b.originKind=`자동: 좌측 하단 부품 ${c.ref||''} 중심`; b.originMode='custom'; }
 async function ensureParts(b){ if(b.comps){renderAll();return;} $('busy').hidden=false; await tick(); await tick();
-  try{ await extract(b); if(b.ipc) applyIpc(b); b.snaps=null; }catch(e){console.error(e); toast('부품 좌표를 계산하지 못했습니다: '+e.message); b.comps=[]; b.regions=[];}
+  try{ await extract(b); if(b.ipc) applyIpc(b); b.snaps=null; autoOrigin(b); }catch(e){console.error(e); toast('부품 좌표를 계산하지 못했습니다: '+e.message); b.comps=[]; b.regions=[];}
   $('busy').hidden=true; if(b===B()) renderAll(); }
 function renderAll(){panelUI(); buildInfo(); boardOptions(); syncOriginUI(); renderTable(); updateEditor(); draw();}
 async function select(n){cur=n; sel.clear(); rfAlign=null; if(boards[n]&&boards[n].refPending) rfRestore(boards[n]); setTimeout(rfUI,0); SK.mode=null; SK.box=null; SK.last=null; SK.anchor=null; setTimeout(silkUI,0); buildTabs(); buildLayers(); renderAll(); fit(); ensureParts(B());}
@@ -1551,9 +1563,10 @@ async function saveFile(filename,data){
   try{ const blob=data instanceof Blob?data:new Blob([data]); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); toast(filename+' 저장을 시작했습니다'); }
   catch(e){ toast('이 화면에서는 파일 저장이 안 됩니다. CSV 복사를 쓰세요.'); }
 }
-// chip-mounter import: 7 columns in the machine's order, UTF-8 without BOM, no header or comment lines
-function smtText(rows){ rows=rows||rowsFor(); const q=v=>{v=String(v==null?'':v); return /[",\r\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v;};
-  return rows.map(r=>{ const pk=r.c.part||r.c.value||'', cm=r.c.value||r.c.part||''; return [r.ref,pk,r.x.toFixed(3),r.y.toFixed(3),r.side==='BOTTOM'?'B':'T',(+r.rot||0).toFixed(3),cm].map(q).join(','); }).join('\r\n')+'\r\n'; }
+// chip-mounter import: 7 columns in the machine's order, UTF-8 without BOM, one header line with the column names
+function smtText(rows){ rows=rows||rowsFor(); const t2=v=>{ let t=Math.trunc(Math.round(v*1e6)/1e4)/100; if(t===0) t=0; return t.toFixed(2); }; // X/Y: 2 decimals, the rest cut off (not rounded)
+  const q=v=>{v=String(v==null?'':v); return /[",\r\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v;};
+  return 'Designator,Package,Mid X,Mid Y,Layer,Rotation,Comment\r\n'+rows.map(r=>{ const pk=r.c.part||r.c.value||'', cm=r.c.value||r.c.part||''; return [r.ref,pk,t2(r.x),t2(r.y),r.side==='BOTTOM'?'B':'T',(+r.rot||0).toFixed(3),cm].map(q).join(','); }).join('\r\n')+'\r\n'; }
 $('smtBtn').onclick=()=>{const b=B(); if(!b||!b.comps) return; const rows=rowsFor(); if(!rows.length){ toast('저장할 부품이 없습니다'); return; } const bf=$('boardSel').value, sf=$('sideSel').value;
   saveFile(`${b.name}${bf?'_보드'+bf:''}${sf?'_'+sf:''}_마운터.csv`,new Blob([new TextEncoder().encode(smtText(rows))],{type:'text/csv'}));};
 $('csvBtn').onclick=()=>{const b=B(); if(!b||!b.comps) return; const bf=$('boardSel').value; const tf=$('typeSel').value; saveFile(`${b.name}${bf?'_보드'+bf:''}${tf?'_'+tf:''}_좌표.csv`,csvText());};
