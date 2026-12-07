@@ -30,6 +30,7 @@ body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:14
 header{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px}
 h1{font-size:17px;margin:0;font-weight:600}
 header{position:relative}
+.ledpick{display:flex;align-items:center;gap:8px;text-align:left;line-height:1.3}.ledpick span{font-size:12px}.ledpick[aria-pressed=true]{outline:2px solid #2e7d32}
 .tnote{text-decoration:none;font-size:17px;font-weight:600;letter-spacing:.02em;color:var(--muted,#6b7a72);white-space:nowrap}
 .tnote:hover{color:var(--accent);text-decoration:underline}
 @media (min-width:760px){.tnote{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%)}}
@@ -606,7 +607,8 @@ function syncCopies(comps,regInfo){
 }
 function kindOf(c){return c.kind||(c.tht?'DIP':'SMD');}
 function passes(c){const bf=$('boardSel').value, sf=$('sideSel').value, tf=$('typeSel').value; return (!bf||c.board==+bf)&&(!sf||c.side===sf)&&(!tf||kindOf(c)===tf);}
-function finishComp(c){const n=c.pads.length; c.x=c.pads.reduce((s,p)=>s+p[0],0)/n; c.y=c.pads.reduce((s,p)=>s+p[1],0)/n; c.tht=c.pads.some(p=>p[4]>0);
+// part centre = middle of the pads' outer edges (not the average of pad centres, which shifts when the pads differ in size)
+function finishComp(c){const n=c.pads.length; let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18; for(const p of c.pads){ const hw=(+p[2]||0)/MM/2, hh=(+p[3]||0)/MM/2; x0=Math.min(x0,p[0]-hw); x1=Math.max(x1,p[0]+hw); y0=Math.min(y0,p[1]-hh); y1=Math.max(y1,p[1]+hh); } c.x=(x0+x1)/2; c.y=(y0+y1)/2; c.tht=c.pads.some(p=>p[4]>0);
   if(c.rot==null){ if(n===2){{ let r=((Math.atan2(c.pads[1][1]-c.pads[0][1],c.pads[1][0]-c.pads[0][0])*180/Math.PI)%180+180)%180; const q=Math.round(r/90)*90; if(Math.abs(r-q)<2) r=q; c.rot=Math.round(r*10)/10%180; }} else c.rot=0; } }
 function assignRefs(b,comps){
   const labels=(LABELS[b.name]||[]).map(l=>({...l})); const cand=[];
@@ -1024,14 +1026,14 @@ function findSnap(sx,sy){const b=B(); if(!b) return null; const [wx,wy]=toWorld(
   const m=Math.max(0.3/MM,4*devicePixelRatio/view.s); let part=null,pa=1e30;
   for(const c of b.comps||[]){ let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18; for(const p of c.pads){ const hw=p[2]/MM/2, hh=p[3]/MM/2; x0=Math.min(x0,p[0]-hw); x1=Math.max(x1,p[0]+hw); y0=Math.min(y0,p[1]-hh); y1=Math.max(y1,p[1]+hh); }
     if(wx<x0-m||wx>x1+m||wy<y0-m||wy>y1+m) continue; const a=(x1-x0)*(y1-y0); if(a<pa){ pa=a; part={c,bb:[x0-m,y0-m,x1+m,y1+m]}; } }
-  if(part){ const c=part.c, bb=part.bb, cands=[{x:c.x,y:c.y,t:'p',k:`부품 ${c.ref||''} 중심 (패드 사이)`.replace('  ',' ')}];
+  if(part){ const c=part.c, bb=part.bb, cands=[{x:c.x,y:c.y,t:'p',k:`부품 ${c.ref||''} 중심 (패드 바깥 기준)`.replace('  ',' ')}];
     for(const p of snapTargets(b)) if(p.t==='x'&&p.x>=bb[0]&&p.x<=bb[2]&&p.y>=bb[1]&&p.y<=bb[3]) cands.push({...p,k:p.k+(c.ref?' · '+c.ref:'')});
     let cb=null,cd=1e18; for(const p of cands){ const d=Math.hypot(p.x-wx,p.y-wy); if(d<cd){cd=d;cb=p;} } return cb; }
-  for(const c of b.comps||[]){ const d=Math.hypot(c.x-wx,c.y-wy)-R*0.3; if(d<bd){bd=d;best={x:c.x,y:c.y,t:'p',k:`부품 ${c.ref||''} 중심 (패드 사이)`.replace('  ',' ')};} }
+  for(const c of b.comps||[]){ const d=Math.hypot(c.x-wx,c.y-wy)-R*0.3; if(d<bd){bd=d;best={x:c.x,y:c.y,t:'p',k:`부품 ${c.ref||''} 중심 (패드 바깥 기준)`.replace('  ',' ')};} }
   for(const p of snapTargets(b)){const d=Math.hypot(p.x-wx,p.y-wy)-(p.t==='c'?R*0.15:p.t==='x'?R*0.3:0); if(d<bd){bd=d;best=p;}}
   return best||{x:Math.round(wx),y:Math.round(wy),t:'f',k:'임의 점 (스냅 없음)'};}
 function setOrigin(sx,sy){const b=B(), s=findSnap(sx,sy);
-  b.origin=[Math.round(s.x),Math.round(s.y)]; b.originKind=s.k; b.originMode='custom'; hoverSnap=null; autoNumber(b,null,null,c=>!c.refNum);
+  b.origin=[s.x,s.y]; b.originKind=s.k; b.originMode='custom'; hoverSnap=null; autoNumber(b,null,null,c=>!c.refNum);
   picking=false; document.getElementById('pickOrigin').setAttribute('aria-pressed','false'); syncOriginUI(); draw(); renderTable(); updateEditor(); readout(sx,sy); toast('ORG: '+s.k);}
 function originFor(c){const b=B(); if(!b) return [0,0];
   if(b.originMode==='custom'&&b.origin) return b.origin;
@@ -1358,16 +1360,15 @@ function boardTypes(b){ if(!b||!b.regions) return []; const cs=b.comps||[];
 const typeOfBoard=(b,id)=>{ const t=boardTypes(b).find(t=>t.ids.includes(id)); return t?t.key:''; };
 function typeLabel(t){ return '종류 '+t.key+(t.name?' '+t.name:''); }
 function buildTypeList(){ const b=B(), el=$('typeList'), T=boardTypes(b); $('typeZipBtn').hidden=T.length<2; if(!b||!b.comps||!T.length){ el.hidden=true; el.innerHTML=''; return; }
-  el.hidden=false; el.innerHTML=(T.length>1?'<div class="tlh">보드 종류별 파트리스트 <small>종류마다 대표 보드 하나만 뽑으면 됩니다</small></div>':'<div class="tlh">내부 보드 이름</div>')+'<div class="row" style="margin:4px 0"><button id="typeRead" title="종류마다 대표 보드의 실크를 Claude가 읽어 이름 칸을 채웁니다">실크에서 보드 이름 읽기</button><button id="refRead" title="보드마다 따로 실크에서 레퍼런스(C1, U2…)를 Claude가 읽어 ?번호 부품에 붙입니다">실크에서 레퍼런스 읽기</button></div><div class="row" style="margin:4px 0;align-items:center"><input id="refPrefix" placeholder="머리글자 (예: LED)" style="width:9em" value="'+esc(b.refPrefix||'')+'"><input id="refValue" placeholder="값 (선택, 예: L2835)" style="width:10em" value="'+esc(b.refValue||'')+'"><button id="refAuto" title="실크에 레퍼런스가 없는 부품에 번호를 매깁니다: 아래 줄부터 위로, 줄마다 왼쪽에서 오른쪽으로. 위의 면(TOP/BOTTOM)·SMD/DIP 선택을 따릅니다">레퍼런스 자동부여</button></div><div class="row" style="margin:4px 0;align-items:center"><select id="ledKind" title="릴 기준(0°): IR은 −가 왼쪽, WHITE 등 그 외 색은 −가 오른쪽. 그래서 세로로 놓이고 −가 아래면 IR 90°, 그 외 −90°"><option value="IR">LED 회전: IR</option><option value="WH">LED 회전: WH (그 외 색)</option></select><select id="ledMinus" title="2835 등 패드 크기가 다른 LED에서 − (캐소드)가 어느 패드인지"><option value="big">− = 큰 패드</option><option value="small">− = 작은 패드</option></select><button id="ledApply" title="위의 면·SMD/DIP 선택에 맞는 2패드 LED(패드 크기가 다른 부품)에 회전값을 넣습니다">LED 회전 적용</button></div>'+T.map(t=>`<div class="tl" data-k="${t.key}"><b>${t.key}</b><span class="tli">보드 ${t.ids.join(', ')} · ${(t.w*MM).toFixed(1)}×${(t.h*MM).toFixed(1)} · 부품 ${t.n}</span><input placeholder="이름 (예: SENSOR B/D)" value="${esc(t.name)}"><div class="row" style="grid-column:1/-1">${t.ids.map(i=>`<button data-b="${i}" aria-pressed="${String(i)===String(b.boardPick)}">보드 ${i}</button>`).join('')}<button data-a="csv">이 종류 CSV 저장</button></div></div>`).join('');
+  el.hidden=false; el.innerHTML=(T.length>1?'<div class="tlh">보드 종류별 파트리스트 <small>종류마다 대표 보드 하나만 뽑으면 됩니다</small></div>':'<div class="tlh">내부 보드 이름</div>')+'<div class="row" style="margin:4px 0"><button id="typeRead" title="종류마다 대표 보드의 실크를 Claude가 읽어 이름 칸을 채웁니다">실크에서 보드 이름 읽기</button><button id="refRead" title="보드마다 따로 실크에서 레퍼런스(C1, U2…)를 Claude가 읽어 ?번호 부품에 붙입니다">실크에서 레퍼런스 읽기</button></div><div class="row" style="margin:4px 0;align-items:center"><input id="refPrefix" placeholder="머리글자 (예: LED)" style="width:9em" value="'+esc(b.refPrefix||'')+'"><input id="refValue" placeholder="값 (선택, 예: L2835)" style="width:10em" value="'+esc(b.refValue||'')+'"><button id="refAuto" title="실크에 레퍼런스가 없는 부품에 번호를 매깁니다: 아래 줄부터 위로, 줄마다 왼쪽에서 오른쪽으로. 위의 면(TOP/BOTTOM)·SMD/DIP 선택을 따릅니다">레퍼런스 자동부여</button></div><div class="tlh" style="margin-top:6px">회전 (릴에 놓인 패드 모양을 누르세요)</div><div class="row" style="margin:4px 0"><button id="ledL" class="ledpick" data-k="IR" title="릴에서 큰 패드가 왼쪽인 부품. 세로로 큰 패드가 아래면 90°"><svg viewBox="0 0 64 26" width="64" height="26" aria-hidden="true"><rect x="2" y="2" width="30" height="22" rx="2" fill="#4caf50"/><rect x="42" y="5" width="18" height="16" rx="2" fill="#81c784"/></svg><span>큰 패드 왼쪽<br>세우면 90°</span></button><button id="ledR" class="ledpick" data-k="WH" title="릴에서 큰 패드가 오른쪽인 부품. 세로로 큰 패드가 아래면 −90°"><svg viewBox="0 0 64 26" width="64" height="26" aria-hidden="true"><rect x="4" y="5" width="18" height="16" rx="2" fill="#81c784"/><rect x="32" y="2" width="30" height="22" rx="2" fill="#4caf50"/></svg><span>큰 패드 오른쪽<br>세우면 −90°</span></button></div>'+T.map(t=>`<div class="tl" data-k="${t.key}"><b>${t.key}</b><span class="tli">보드 ${t.ids.join(', ')} · ${(t.w*MM).toFixed(1)}×${(t.h*MM).toFixed(1)} · 부품 ${t.n}</span><input placeholder="이름 (예: SENSOR B/D)" value="${esc(t.name)}"><div class="row" style="grid-column:1/-1">${t.ids.map(i=>`<button data-b="${i}" aria-pressed="${String(i)===String(b.boardPick)}">보드 ${i}</button>`).join('')}<button data-a="csv">이 종류 CSV 저장</button></div></div>`).join('');
   el.querySelectorAll('.tl').forEach(row=>{ const k=row.dataset.k, t=T.find(t=>t.key===k);
     row.querySelector('input').onchange=e=>{ b.typeNames=b.typeNames||{}; const v=e.target.value.trim(); if(v) b.typeNames[k]=v; else delete b.typeNames[k]; boardOptions(); };
     row.querySelector('input').dataset.k=k;
     row.querySelectorAll('[data-b]').forEach(bt=>bt.onclick=()=>{ b.boardPick=bt.dataset.b; boardOptions(); renderTable(); zoomBoard(b,+bt.dataset.b); });
     row.querySelector('[data-a=csv]').onclick=()=>{ const tt=boardTypes(b).find(x=>x.key===k); saveFile(typeFileName(b,tt),csvText(rowsFor(c=>c.board===tt.rep),typeLabel(tt)+' · 대표 보드 '+tt.rep+' (보드 '+tt.ids.join(',')+')')); }; });
-  $('typeRead').onclick=()=>readTypeNames(b,false); $('refRead').onclick=()=>readRefs(b,false); if(b.ledKind) $('ledKind').value=b.ledKind; if(b.ledMinus) $('ledMinus').value=b.ledMinus;
-  $('ledApply').onclick=()=>{ const side=$('sideSel').value, ty=$('typeSel').value, kind=$('ledKind').value, mi=$('ledMinus').value; b.ledKind=kind; b.ledMinus=mi; const r=ledRotate(b,c=>(!side||c.side===side)&&(!ty||kindOf(c)===ty),kind,mi);
-    if(!r.n){ toast('패드 크기가 다른 2패드 LED를 찾지 못했습니다 (면·SMD/DIP 선택을 확인하세요)'); return; } renderTable(); updateEditor(); draw();
-    toast(`LED ${r.n}개 회전값을 넣었습니다 (${kind==='IR'?'IR: 세로 −아래 = 90°':'WH: 세로 −아래 = −90°'}, − = ${mi==='small'?'작은':'큰'} 패드)`+(r.skip?` · 패드 크기가 같아 극성을 모르는 부품 ${r.skip}개는 그대로`:'')); };
+  $('typeRead').onclick=()=>readTypeNames(b,false); $('refRead').onclick=()=>readRefs(b,false); for(const btn of el.querySelectorAll('.ledpick')){ btn.setAttribute('aria-pressed',String(b.ledKind===btn.dataset.k)); btn.onclick=()=>{ const side=$('sideSel').value, ty=$('typeSel').value, kind=btn.dataset.k; const r=ledRotate(b,c=>(!side||c.side===side)&&(!ty||kindOf(c)===ty),kind,'big');
+    if(!r.n){ toast('패드 크기가 다른 2패드 부품을 찾지 못했습니다 (면·SMD/DIP 선택을 확인하세요)'); return; } b.ledKind=kind; for(const x of el.querySelectorAll('.ledpick')) x.setAttribute('aria-pressed',String(x===btn)); renderTable(); updateEditor(); draw();
+    toast(`부품 ${r.n}개 회전값을 넣었습니다 (${kind==='IR'?'큰 패드 왼쪽 기준 · 세우면 90°':'큰 패드 오른쪽 기준 · 세우면 −90°'})`+(r.skip?` · 패드 크기가 같은 ${r.skip}개는 그대로`:'')); }; }
   $('refAuto').onclick=()=>{ const side=$('sideSel').value, ty=$('typeSel').value, pf=$('refPrefix').value.trim(), val=$('refValue').value.trim(); b.refPrefix=pf; b.refValue=val;
     const keep=c=>(!side||c.side===side)&&(!ty||kindOf(c)===ty), T=b.comps.filter(c=>c.refSrc==='auto'&&keep(c)); if(!T.length){ toast('번호를 매길 부품이 없습니다 (실크·직접 입력 레퍼런스는 건드리지 않습니다)'); return; }
     autoNumber(b,null,pf,keep); if(val) for(const c of T) c.value=val; renderTable(); updateEditor(); draw();
@@ -1457,6 +1458,7 @@ function natural(a,c){return a.localeCompare(c,undefined,{numeric:true});}
 function rowsFor(flt){const b=B(); if(!b||!b.comps) return []; const mir=$('mirrorBot').checked;
   return b.comps.filter(flt||passes).map(c=>{const o=originFor(c); let x=(c.x-o[0])*MM, y=(c.y-o[1])*MM;
     if(mir&&c.side==='BOTTOM'){const g=(b.regions||[]).find(g=>g.id===c.board); const w=b.originMode==='board'&&g?(g.x1-g.x0)*MM:0; x=w?w-x:-x;}
+    const r3=v=>{ v=Math.round(v*1000)/1000; return v===0?0:v; }; x=r3(x); y=r3(y);
     return {c,ref:c.ref,board:c.board,side:c.side,type:kindOf(c),x,y,rot:c.rot,pads:c.pads.length,size:c.pads[0][2]+'x'+c.pads[0][3]};}).sort((p,q)=>p.board-q.board||natural(p.ref,q.ref));}
 function renderTable(){const rows=rowsFor(), b=B();
   const auto=b&&b.comps?b.comps.filter(c=>c.refSrc==='auto').length:0;
