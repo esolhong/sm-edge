@@ -133,6 +133,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       </div></div>
     <div class="dd"><button class="ddb primary" aria-haspopup="true" aria-expanded="false">저장 ▾</button>
       <div class="ddm right" hidden role="menu">
+        <button id="smtBtn" role="menuitem">칩마운터 CSV<small>Designator · Package · Mid X · Mid Y · Layer · Rotation · Comment (UTF-8)</small></button>
         <button id="csvBtn" role="menuitem">파트리스트 CSV<small>레퍼런스 · 좌표 · 회전 · 값 · 마킹</small></button>
         <button id="typeZipBtn" role="menuitem" hidden>종류별 파트리스트 ZIP<small>여러 종류 어레이 · 종류마다 CSV 하나씩</small></button>
         <button id="copyBtn" role="menuitem">CSV 복사<small>엑셀에 바로 붙여넣기</small></button>
@@ -1548,6 +1549,11 @@ async function saveFile(filename,data){
   try{ const blob=data instanceof Blob?data:new Blob([data]); const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(()=>URL.revokeObjectURL(a.href),4000); toast(filename+' 저장을 시작했습니다'); }
   catch(e){ toast('이 화면에서는 파일 저장이 안 됩니다. CSV 복사를 쓰세요.'); }
 }
+// chip-mounter import: 7 columns in the machine's order, UTF-8 without BOM, no header or comment lines
+function smtText(rows){ rows=rows||rowsFor(); const q=v=>{v=String(v==null?'':v); return /[",\r\n]/.test(v)?`"${v.replace(/"/g,'""')}"`:v;};
+  return rows.map(r=>{ const pk=r.c.part||r.c.value||'', cm=r.c.value||r.c.part||''; return [r.ref,pk,r.x.toFixed(3),r.y.toFixed(3),r.side==='BOTTOM'?'B':'T',(+r.rot||0).toFixed(3),cm].map(q).join(','); }).join('\r\n')+'\r\n'; }
+$('smtBtn').onclick=()=>{const b=B(); if(!b||!b.comps) return; const rows=rowsFor(); if(!rows.length){ toast('저장할 부품이 없습니다'); return; } const bf=$('boardSel').value, sf=$('sideSel').value;
+  saveFile(`${b.name}${bf?'_보드'+bf:''}${sf?'_'+sf:''}_마운터.csv`,new Blob([new TextEncoder().encode(smtText(rows))],{type:'text/csv'}));};
 $('csvBtn').onclick=()=>{const b=B(); if(!b||!b.comps) return; const bf=$('boardSel').value; const tf=$('typeSel').value; saveFile(`${b.name}${bf?'_보드'+bf:''}${tf?'_'+tf:''}_좌표.csv`,csvText());};
 $('copyBtn').onclick=async()=>{const b=B(); if(!b||!b.comps) return; const t=csvText().replace('﻿','');
   try{await navigator.clipboard.writeText(t); toast('CSV를 클립보드에 복사했습니다. 엑셀에 붙여넣으세요.');}catch(e){const ta=document.createElement('textarea'); ta.value=t; document.body.appendChild(ta); ta.select(); try{document.execCommand('copy');toast('CSV를 복사했습니다');}catch(_){toast('복사하지 못했습니다');} ta.remove();}};
