@@ -928,7 +928,7 @@ function draw(){
     }}
   drawRefMarks(b); drawBoardPick(b,dpr); drawSilk(b,dpr);
   if((picking||(rfAlign&&rfAlign.step%2===1))&&hoverSnap){const [sx,sy]=toScreen(hoverSnap.x,hoverSnap.y), r=10*dpr; ctx.strokeStyle='#ffe600'; ctx.lineWidth=2*dpr;
-    if(hoverSnap.t==='c'){ctx.beginPath();ctx.arc(sx,sy,r,0,7);ctx.stroke();ctx.beginPath();ctx.moveTo(sx-r*1.6,sy);ctx.lineTo(sx+r*1.6,sy);ctx.moveTo(sx,sy-r*1.6);ctx.lineTo(sx,sy+r*1.6);ctx.stroke();}
+    if(hoverSnap.t==='c'||hoverSnap.t==='p'||hoverSnap.t==='x'){ctx.beginPath();ctx.arc(sx,sy,r,0,7);ctx.stroke();ctx.beginPath();ctx.moveTo(sx-r*1.6,sy);ctx.lineTo(sx+r*1.6,sy);ctx.moveTo(sx,sy-r*1.6);ctx.lineTo(sx,sy+r*1.6);ctx.stroke();}
     else if(hoverSnap.t==='k'){ctx.strokeRect(sx-r,sy-r,2*r,2*r);ctx.beginPath();ctx.moveTo(sx-r*1.6,sy);ctx.lineTo(sx+r*1.6,sy);ctx.moveTo(sx,sy-r*1.6);ctx.lineTo(sx,sy+r*1.6);ctx.stroke();}
     else {ctx.beginPath();ctx.moveTo(sx-r,sy-r);ctx.lineTo(sx+r,sy+r);ctx.moveTo(sx+r,sy-r);ctx.lineTo(sx-r,sy+r);ctx.stroke();}
     ctx.font=`${12*dpr}px "IBM Plex Sans KR",sans-serif`; const t=hoverSnap.k, tw=ctx.measureText(t).width; ctx.fillStyle='rgba(0,0,0,.75)'; ctx.fillRect(sx+14*dpr,sy+8*dpr,tw+10*dpr,20*dpr); ctx.fillStyle='#ffe600'; ctx.fillText(t,sx+19*dpr,sy+18*dpr);}
@@ -990,12 +990,31 @@ function snapTargets(b){ if(b.snaps) return b.snaps; const out=[]; const sz=v=>(
     for(let i=closed?0:1;i<(closed?m:m-1);i++){const a=pts[(i-1+m)%m], c=pts[i], d=pts[(i+1)%m];
       const l1=Math.hypot(c[0]-a[0],c[1]-a[1]), l2=Math.hypot(d[0]-c[0],d[1]-c[1]); if(l1*MM<0.25||l2*MM<0.25) continue;
       const cos=((c[0]-a[0])*(d[0]-c[0])+(c[1]-a[1])*(d[1]-c[1]))/(l1*l2); if(cos<Math.cos(25*Math.PI/180)) out.push({x:c[0],y:c[1],t:'k',k:'외곽 모서리'});}}
+  // silk "+" marks: a short horizontal and a short vertical stroke crossing near both midpoints (also + drawn as 4 arms from the centre)
+  for(const r of ['top_silk','bot_silk']){ const L=b.layers[r]; if(!L) continue; let H=[],V=[];
+    for(const l of L.lines){ for(let i=1;i+3<l.length;i+=2){ const x0=l[i],y0=l[i+1],x1=l[i+2],y1=l[i+3]; if(Math.hypot(x1-x0,y1-y0)*MM>4) continue;
+      if(Math.abs(y1-y0)<1&&x0!==x1) H.push([(y0+y1)/2,Math.min(x0,x1),Math.max(x0,x1)]); else if(Math.abs(x1-x0)<1&&y0!==y1) V.push([(x0+x1)/2,Math.min(y0,y1),Math.max(y0,y1)]); } }
+    const merge=A=>{ A.sort((p,q)=>p[0]-q[0]||p[1]-q[1]); const o=[]; for(const g of A){ const t=o[o.length-1]; if(t&&Math.abs(t[0]-g[0])<1&&g[1]<=t[2]+1) t[2]=Math.max(t[2],g[2]); else o.push(g.slice()); } return o.filter(g=>{const n=(g[2]-g[1])*MM; return n>=0.3&&n<=4;}); };
+    H=merge(H); V=merge(V); const cell=1/MM, grid=new Map(), key=(x,y)=>Math.floor(x/cell)+','+Math.floor(y/cell);
+    for(const v of V){ const k=key(v[0],(v[1]+v[2])/2); (grid.get(k)||grid.set(k,[]).get(k)).push(v); }
+    for(const h of H){ const hx=(h[1]+h[2])/2, hl=h[2]-h[1], cx=Math.floor(hx/cell), cy=Math.floor(h[0]/cell); let hit=null;
+      for(let dx=-2;dx<=2&&!hit;dx++) for(let dy=-2;dy<=2&&!hit;dy++) for(const v of grid.get((cx+dx)+','+(cy+dy))||[]){ const vy=(v[1]+v[2])/2, vl=v[2]-v[1];
+        if(Math.abs(v[0]-hx)<hl*0.2+1&&Math.abs(h[0]-vy)<vl*0.2+1&&Math.abs(vl-hl)<Math.max(vl,hl)*0.4){ hit=v; break; } }
+      if(hit) out.push({x:hit[0],y:h[0],t:'x',k:`실크 + 센터 (${r==='top_silk'?'TOP':'BOTTOM'})`}); } }
   for(const g of b.regions||[]) for(const [x,y,k] of [[g.x0,g.y0,'좌하'],[g.x1,g.y0,'우하'],[g.x0,g.y1,'좌상'],[g.x1,g.y1,'우상']]) out.push({x,y,t:'k',k:`보드${g.id} ${k} 모서리`});
   const [x0,y0,x1,y1]=b.ext; for(const [x,y,k] of [[x0,y0,'좌하'],[x1,y0,'우하'],[x0,y1,'좌상'],[x1,y1,'우상']]) out.push({x,y,t:'k',k:`패널 ${k} 모서리`});
   return b.snaps=out; }
 let hoverSnap=null;
 function findSnap(sx,sy){const b=B(); if(!b) return null; const [wx,wy]=toWorld(sx,sy), R=22*devicePixelRatio/view.s; let best=null,bd=R;
-  for(const p of snapTargets(b)){const d=Math.hypot(p.x-wx,p.y-wy)-(p.t==='c'?R*0.15:0); if(d<bd){bd=d;best=p;}}
+  // cursor over a part (its pads plus a small margin): ORG goes to the part centre (middle of its pads) or a silk + inside it
+  const m=Math.max(0.3/MM,4*devicePixelRatio/view.s); let part=null,pa=1e30;
+  for(const c of b.comps||[]){ let x0=1e18,y0=1e18,x1=-1e18,y1=-1e18; for(const p of c.pads){ const hw=p[2]/MM/2, hh=p[3]/MM/2; x0=Math.min(x0,p[0]-hw); x1=Math.max(x1,p[0]+hw); y0=Math.min(y0,p[1]-hh); y1=Math.max(y1,p[1]+hh); }
+    if(wx<x0-m||wx>x1+m||wy<y0-m||wy>y1+m) continue; const a=(x1-x0)*(y1-y0); if(a<pa){ pa=a; part={c,bb:[x0-m,y0-m,x1+m,y1+m]}; } }
+  if(part){ const c=part.c, bb=part.bb, cands=[{x:c.x,y:c.y,t:'p',k:`부품 ${c.ref||''} 중심 (패드 사이)`.replace('  ',' ')}];
+    for(const p of snapTargets(b)) if(p.t==='x'&&p.x>=bb[0]&&p.x<=bb[2]&&p.y>=bb[1]&&p.y<=bb[3]) cands.push({...p,k:p.k+(c.ref?' · '+c.ref:'')});
+    let cb=null,cd=1e18; for(const p of cands){ const d=Math.hypot(p.x-wx,p.y-wy); if(d<cd){cd=d;cb=p;} } return cb; }
+  for(const c of b.comps||[]){ const d=Math.hypot(c.x-wx,c.y-wy)-R*0.3; if(d<bd){bd=d;best={x:c.x,y:c.y,t:'p',k:`부품 ${c.ref||''} 중심 (패드 사이)`.replace('  ',' ')};} }
+  for(const p of snapTargets(b)){const d=Math.hypot(p.x-wx,p.y-wy)-(p.t==='c'?R*0.15:p.t==='x'?R*0.3:0); if(d<bd){bd=d;best=p;}}
   return best||{x:Math.round(wx),y:Math.round(wy),t:'f',k:'임의 점 (스냅 없음)'};}
 function setOrigin(sx,sy){const b=B(), s=findSnap(sx,sy);
   b.origin=[Math.round(s.x),Math.round(s.y)]; b.originKind=s.k; b.originMode='custom'; hoverSnap=null;
@@ -1307,7 +1326,7 @@ function buildInfo(){const b=B(), [x0,y0,x1,y1]=b.ext; const cnt=r=>b.layers[r]?
   if(b.layers.drill){const L=b.layers.drill; for(const a of Object.keys(L.flashes).sort((p,q)=>L.aps[p][1]-L.aps[q][1])) rows+=`<tr><td>T${a}</td><td>${(L.aps[a][1]*MM).toFixed(2)}</td><td>${L.flashes[a].length/2}</td></tr>`;}
   $('drill').innerHTML=rows;}
 function syncOriginUI(){const b=B(); $('originMode').value=b.originMode; const o=b.origin;
-  $('originNote').textContent=b.originMode==='board'?'각 보드 외곽의 왼쪽 아래 꼭짓점이 (0,0)입니다.':b.originMode==='panel'?'어레이 패널 전체의 왼쪽 아래가 (0,0)입니다.':(o?`ORG: ${b.originKind||'지정점'} · 거버 (${(o[0]*MM).toFixed(3)}, ${(o[1]*MM).toFixed(3)}) mm 를 (0,0)으로 씁니다.`:'"ORG 원점 지정"을 누르고 마킹홀이나 외곽 모서리를 클릭하세요.');}
+  $('originNote').textContent=b.originMode==='board'?'각 보드 외곽의 왼쪽 아래 꼭짓점이 (0,0)입니다.':b.originMode==='panel'?'어레이 패널 전체의 왼쪽 아래가 (0,0)입니다.':(o?`ORG: ${b.originKind||'지정점'} · 거버 (${(o[0]*MM).toFixed(3)}, ${(o[1]*MM).toFixed(3)}) mm 를 (0,0)으로 씁니다.`:'"ORG 원점 지정"을 누르고 부품(중심·실크 +), 마킹홀, 외곽 모서리 중 하나를 클릭하세요.');}
 // identical copies of one product in the array: the parts list needs board 1 only, the SMT machine steps the rest
 function copyPitch(b){const R=b.regions||[]; if(R.length<2) return null; const a=R[0], tol=0.5/MM;
   if(!R.every(g=>Math.abs((g.x1-g.x0)-(a.x1-a.x0))<tol&&Math.abs((g.y1-g.y0)-(a.y1-a.y0))<tol)) return null;
@@ -1485,7 +1504,7 @@ $('flipBoardBtn').onclick=()=>{const b=B(), id=+$('boardSel').value; if(!b||!id)
   sel.clear(); buildLayers(); boardOptions(); updateEditor(); renderTable(); silkUI(); draw();
   toast(`보드 ${id}의 거버를 위아래로 뒤집었습니다 (레이어 ${r.n}개${r.fixed?' · 자삽바에 붙은 홀 '+r.fixed+'개는 그대로':''})`+(r.skipped.length?` · 짝이 없어 그대로 둔 레이어: ${r.skipped.join(', ')}`:'')+'. 저장 ▾ → 수정한 거버 ZIP');}; $('sideSel').onchange=()=>{renderTable();draw();}; $('typeSel').onchange=()=>{renderTable();draw();}; $('mirrorBot').onchange=renderTable;
 $('originMode').onchange=e=>{const b=B(); b.originMode=e.target.value; if(b.originMode==='custom'&&!b.origin){picking=true;$('pickOrigin').setAttribute('aria-pressed','true');} syncOriginUI(); renderTable(); updateEditor(); draw();};
-$('pickOrigin').onclick=e=>{picking=!picking; e.target.setAttribute('aria-pressed',picking); if(picking) toast('마킹홀(센터)이나 외곽 모서리에 커서를 대면 노란 표시로 붙습니다. 클릭하면 ORG로 정해집니다.'); else {hoverSnap=null; draw();}};
+$('pickOrigin').onclick=e=>{picking=!picking; e.target.setAttribute('aria-pressed',picking); if(picking) toast('부품 위에 커서를 대면 부품 중심(패드 사이)이나 실크 + 에, 그 밖에서는 마킹홀 센터·외곽 모서리에 노란 표시로 붙습니다. 클릭하면 ORG로 정해집니다.'); else {hoverSnap=null; draw();}};
 $('fit').onclick=fit;
 $('flip').onclick=e=>{flip=!flip; e.target.setAttribute('aria-pressed',flip); setLayers(flip?BOTSET:TOPSET); fit();};
 $('topSet').onclick=()=>setLayers(TOPSET); $('botSet').onclick=()=>setLayers(BOTSET);
