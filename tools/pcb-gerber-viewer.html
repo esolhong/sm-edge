@@ -85,6 +85,9 @@ canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor
 .readout{display:flex;flex-wrap:wrap;gap:4px 18px;font-family:var(--f-mono);font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--muted)}
 .readout strong{color:var(--fg);font-weight:500}
 .note{color:var(--muted);font-size:12px;line-height:1.5;margin:0}
+body:not(.help) aside .note:not(#partsNote):not(#rfLabel){display:none}
+body:not(.help) .layer .d{display:none}
+body:not(.help) #partsNote .ex{display:none}
 .edit{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;align-items:center;font-size:13px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:13px;z-index:20;max-width:90vw}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg);padding:16px;max-width:420px;width:calc(100% - 32px)}
@@ -154,7 +157,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       <div class="row" style="margin-top:6px"><button id="topSet">TOP 세트</button><button id="botSet">BOTTOM 세트</button><button id="allOn">전체</button></div></section>
     <section><h2>보기</h2><div class="row">
       <button id="fit">화면 맞춤</button>
-      <button id="flip" aria-pressed="false">뒷면(미러)</button></div>
+      <button id="flip" aria-pressed="false">뒷면(미러)</button><button id="helpBtn" aria-pressed="false" title="설명 문구 보이기/숨기기">설명</button></div>
       <p class="note" style="margin-top:6px">휠/핀치로 확대, 드래그로 이동. 부품을 클릭하면 선택, Shift+클릭으로 여러 개 선택. 부품이 없는 보드 안쪽을 클릭하면 그 보드를 고릅니다.</p></section>
     <section><h2>실크 수정</h2>
       <div style="display:grid;gap:6px">
@@ -1338,7 +1341,7 @@ function buildLayers(){const b=B(), el=$('layers'); el.innerHTML='';
   rows.push(['parts','부품 중심','추출된 부품 좌표','#00e5ff']);
   for(const [r,fn,d,c] of rows){const lab=document.createElement('label'); lab.className='layer';
     lab.innerHTML=`<input type="checkbox" id="ly-${r}" ${on.has(r)?'checked':''}><span class="sw" style="background:${c}"></span><span><b></b><span class="d"></span></span>`;
-    lab.querySelector('b').textContent=fn; lab.querySelector('.d').textContent=d;
+    lab.querySelector('b').textContent=fn; lab.querySelector('.d').textContent=d; lab.title=d;
     lab.querySelector('input').onchange=e=>{e.target.checked?on.add(r):on.delete(r); draw(); if(B()&&B().comps) renderTable();}; el.appendChild(lab);}}
 function setLayers(a){on=new Set(a); buildLayers(); draw(); if(B()&&B().comps) renderTable();}
 function buildInfo(){const b=B(), [x0,y0,x1,y1]=b.ext; const cnt=r=>b.layers[r]?Object.values(b.layers[r].flashes).reduce((s,a)=>s+a.length/2,0):0;
@@ -1474,7 +1477,7 @@ function rowsFor(flt){const b=B(); if(!b||!b.comps) return []; const mir=$('mirr
     return {c,ref:c.ref,board:c.board,side:c.side,type:kindOf(c),x,y,rot:c.rot,pads:c.pads.length,size:c.pads[0][2]+'x'+c.pads[0][3]};}).sort((p,q)=>p.board-q.board||natural(p.ref,q.ref));}
 function renderTable(){const rows=rowsFor(), b=B();
   const auto=b&&b.comps?b.comps.filter(c=>c.refSrc==='auto').length:0;
-  const nS=rows.filter(r=>r.type==='SMD').length; $('partsNote').textContent=!b||!b.comps?'':`${!$('sideSel').value&&layerSide()?'켜진 레이어('+layerSide()+')면만 · ':''}${rows.length}개 표시 (SMD ${nS} · DIP ${rows.length-nS}). `+(auto?`주황색 임시 번호(L…) ${auto}개는 실크에 레퍼런스가 없어 임시 번호입니다. 클릭해서 회로도 레퍼런스로 바꾸세요.`:(b.comps.some(c=>c.refSrc==='odb')?'레퍼런스·좌표·회전은 ODB++ 부품 데이터 그대로입니다.':b.comps.some(c=>c.refSrc==='ipc')?'레퍼런스·핀 위치는 IPC-356 넷리스트에서 왔습니다'+(b.ipcFit&&b.ipcFit[0]<b.ipcFit[1]*0.6?' (주의: 넷리스트 패드가 거버 패드와 잘 맞지 않습니다. 같은 리비전인지 확인하세요)':'')+'.':'모든 부품에 실크 레퍼런스가 붙었습니다.'))+(()=>{const T=boardTypes(b); if(T.length>1) return ` 보드 종류 ${T.length}개 (${T.map(t=>t.key+': 보드 '+t.ids.join(',')).join(' · ')}). 아래 종류별 목록에서 따로 저장하세요.`; const cp=copyPitch(b); return cp?` 같은 제품 ${cp.length+1}연배열이라 보드 1만 뽑으면 됩니다. 장비 배열 간격: `+cp.map(o=>`보드${o.id} X ${o.dx.toFixed(3)} · Y ${o.dy.toFixed(3)} mm`).join(', ')+'.':'';})();
+  const nS=rows.filter(r=>r.type==='SMD').length; const head=!b||!b.comps?'':`${!$('sideSel').value&&layerSide()?'켜진 레이어('+layerSide()+')면만 · ':''}${rows.length}개 표시 (SMD ${nS} · DIP ${rows.length-nS}). `, ex=!b||!b.comps?'':(auto?`주황색 임시 번호(L…) ${auto}개는 실크에 레퍼런스가 없어 임시 번호입니다. 클릭해서 회로도 레퍼런스로 바꾸세요.`:(b.comps.some(c=>c.refSrc==='odb')?'레퍼런스·좌표·회전은 ODB++ 부품 데이터 그대로입니다.':b.comps.some(c=>c.refSrc==='ipc')?'레퍼런스·핀 위치는 IPC-356 넷리스트에서 왔습니다'+(b.ipcFit&&b.ipcFit[0]<b.ipcFit[1]*0.6?' (주의: 넷리스트 패드가 거버 패드와 잘 맞지 않습니다. 같은 리비전인지 확인하세요)':'')+'.':'모든 부품에 실크 레퍼런스가 붙었습니다.'))+(()=>{const T=boardTypes(b); if(T.length>1) return ` 보드 종류 ${T.length}개 (${T.map(t=>t.key+': 보드 '+t.ids.join(',')).join(' · ')}). 아래 종류별 목록에서 따로 저장하세요.`; const cp=copyPitch(b); return cp?` 같은 제품 ${cp.length+1}연배열이라 보드 1만 뽑으면 됩니다. 장비 배열 간격: `+cp.map(o=>`보드${o.id} X ${o.dx.toFixed(3)} · Y ${o.dy.toFixed(3)} mm`).join(', ')+'.':'';})(); $('partsNote').innerHTML=esc(head)+(ex?'<span class="ex">'+esc(ex)+'</span>':'');
   let h='<tr><th>Ref</th><th>값</th><th>보드</th><th>면</th><th>X mm</th><th>Y mm</th><th>회전</th><th>패드</th></tr>';
   for(const r of rows) h+=`<tr data-i="${b.comps.indexOf(r.c)}" class="${sel.has(r.c)?'sel':''}"><td class="${r.c.refSrc==='auto'&&!r.c.refNum?'auto':r.c.refSrc==='ai'?'ai':''}" title="${esc(r.c.refNum?'자동부여':SRCNAME[r.c.refSrc]||'임시 번호')}">${esc(r.ref)}</td><td title="${esc(r.c.marking||'')}">${esc(r.c.value||r.c.marking||'')}</td><td>${r.board}</td><td>${r.side==='TOP'?'T':'B'}·${r.type}</td><td>${r.x.toFixed(3)}</td><td>${r.y.toFixed(3)}</td><td>${r.rot}</td><td>${r.pads}</td></tr>`;
   $('ptable').innerHTML=h;}
@@ -1753,6 +1756,8 @@ function bomCsv(){ const nm=$('bomName').value.trim(); const head=`# ${nm||'파�
 $('bomCsv').onclick=()=>{ if(!BOM.rows.length){ toast('표가 비어 있습니다'); return; } const nm=($('bomName').value.trim()||'파트리스트').replace(/[\\/:*?"<>|]/g,'_'); saveFile(nm+($('bomGroup').checked?'_파트리스트_묶음.csv':'_파트리스트.csv'),bomCsv()); };
 $('bomCopy').onclick=async()=>{ const t=bomCsv().replace('﻿',''); try{ await navigator.clipboard.writeText(t); toast('CSV를 복사했습니다. 엑셀에 붙여넣으세요.'); }catch(e){ toast('복사하지 못했습니다'); } };
 renderBom();
+
+(function(){const h=$('helpBtn'); const set=v=>{document.body.classList.toggle('help',v); h.setAttribute('aria-pressed',v); try{localStorage.setItem('pcb.help',v?'1':'');}catch(e){}}; let v=false; try{v=localStorage.getItem('pcb.help')==='1';}catch(e){} set(v); h.onclick=()=>set(!document.body.classList.contains('help'));})();
 </script>
 
 <style>#rfReadBtn,#rfAll,#bomRun,#panelRead,#typeRead,#refRead{display:none!important}</style>
