@@ -89,6 +89,10 @@ body:not(.help) aside .note:not(#partsNote):not(#rfLabel){display:none}
 body:not(.help) .layer .d{display:none}
 body:not(.help) #partsNote .ex{display:none}
 body:not(.help) .helponly{display:none}
+#silkBody[hidden]~#silkNote{display:none}
+.grp{display:flex;flex-direction:column;gap:10px;border:1px solid var(--line);border-radius:8px;padding:8px 10px 10px}
+.grp>.gh{font-size:13px;font-weight:700;border-left:3px solid var(--accent);padding-left:6px;color:var(--fg,inherit);border-bottom:1px solid var(--line);padding-bottom:6px;margin:0 -2px}
+body:not(.help) #rfSec:has(#rfCtl[hidden]){display:none}
 .edit{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 8px;align-items:center;font-size:13px}
 .toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:13px;z-index:20;max-width:90vw}
 dialog{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg);padding:16px;max-width:420px;width:calc(100% - 32px)}
@@ -154,14 +158,35 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
 <div class="tabs" id="tabs"></div>
 <main>
   <aside>
+    <div class="grp"><div class="gh">화면 보기</div>
     <section><h2>레이어</h2><div id="layers"></div>
       <div class="row" style="margin-top:6px"><button id="topSet">TOP 세트</button><button id="botSet">BOTTOM 세트</button><button id="allOn">전체</button></div></section>
     <section><h2>보기</h2><div class="row">
       <button id="fit">화면 맞춤</button>
       <button id="flip" aria-pressed="false">뒷면(미러)</button><button id="helpBtn" aria-pressed="false" title="설명 문구 보이기/숨기기">설명</button></div>
       <p class="note" style="margin-top:6px">휠/핀치로 확대, 드래그로 이동. 부품을 클릭하면 선택, Shift+클릭으로 여러 개 선택. 부품이 없는 보드 안쪽을 클릭하면 그 보드를 고릅니다.</p></section>
-    <section><h2>실크 수정</h2>
-      <div style="display:grid;gap:6px">
+    </div>
+    <div class="grp"><div class="gh">SMT 좌표</div>
+    <section><h2>좌표 원점</h2>
+      <div class="row"><select id="originMode">
+        <option value="board">보드별 좌하단 (기본)</option>
+        <option value="panel">패널 좌하단</option>
+        <option value="custom">ORG (직접 지정)</option></select>
+        <button id="pickOrigin" aria-pressed="false">ORG 원점 지정</button></div>
+      <p class="note" style="margin-top:6px" id="originNote"></p></section>
+    <section id="rfSec"><h2>참조 사진·PDF</h2>
+      <div class="note" id="rfLabel" style="min-width:0;overflow-wrap:anywhere"></div>
+      <div id="rfCtl" hidden style="margin-top:6px;display:grid;gap:6px">
+        <div class="row" style="font-size:12.5px"><label class="row" style="gap:4px"><input type="checkbox" id="rfOn"> 보이기</label><label class="row" style="gap:4px"><input type="checkbox" id="rfAbove"> 거버 위에</label><select id="rfPage" hidden></select></div>
+        <label class="row" style="gap:6px;font-size:12.5px">투명도 <input type="range" id="rfAlpha" min="10" max="100" style="flex:1;min-width:0"></label>
+        <div class="row"><button id="rfAlignBtn" aria-pressed="false">두 점 맞춤</button><button id="rfFlip">좌우 반전</button><button id="rfReset">처음 크기</button><button id="rfDel">지우기</button></div>
+        <div class="row"><button id="rfAll" title="표에 보이는 부품 중 값·마킹이 빈 것을 하나씩 잘라 Claude가 읽습니다">보이는 부품 전체 읽기</button></div>
+      </div>
+      <p class="note" id="rfNote" style="margin-top:6px"></p></section>
+    </div>
+    <div class="grp"><div class="gh">거버 수정</div>
+    <section><div class="row" style="justify-content:space-between"><h2 style="margin:0">실크 수정</h2><button id="silkOpen" aria-pressed="false">수정</button></div>
+      <div id="silkBody" style="display:grid;gap:6px;margin-top:6px" hidden>
         <div class="row" style="font-size:12.5px"><select id="silkRole"><option value="top_silk">TOP 실크</option><option value="bot_silk">BOTTOM 실크</option></select>
           <label class="row" style="gap:4px"><input type="checkbox" id="silkAll" checked> 어레이 모든 보드에</label></div>
         <div class="row"><button id="silkBox" aria-pressed="false" title="지울 글자를 감싸도록 화면에서 드래그하세요">① 지울 영역 드래그</button></div>
@@ -175,24 +200,11 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
         <div class="row"><button id="silkUndo">되돌리기</button><button id="silkReset">원래대로</button></div>
       </div>
       <p class="note" id="silkNote" style="margin-top:6px"></p></section>
-    <section><h2>참조 사진·PDF</h2>
-      <div class="note" id="rfLabel" style="min-width:0;overflow-wrap:anywhere"></div>
-      <div id="rfCtl" hidden style="margin-top:6px;display:grid;gap:6px">
-        <div class="row" style="font-size:12.5px"><label class="row" style="gap:4px"><input type="checkbox" id="rfOn"> 보이기</label><label class="row" style="gap:4px"><input type="checkbox" id="rfAbove"> 거버 위에</label><select id="rfPage" hidden></select></div>
-        <label class="row" style="gap:6px;font-size:12.5px">투명도 <input type="range" id="rfAlpha" min="10" max="100" style="flex:1;min-width:0"></label>
-        <div class="row"><button id="rfAlignBtn" aria-pressed="false">두 점 맞춤</button><button id="rfFlip">좌우 반전</button><button id="rfReset">처음 크기</button><button id="rfDel">지우기</button></div>
-        <div class="row"><button id="rfAll" title="표에 보이는 부품 중 값·마킹이 빈 것을 하나씩 잘라 Claude가 읽습니다">보이는 부품 전체 읽기</button></div>
-      </div>
-      <p class="note" id="rfNote" style="margin-top:6px"></p></section>
-    <section><h2>좌표 원점</h2>
-      <div class="row"><select id="originMode">
-        <option value="board">보드별 좌하단 (기본)</option>
-        <option value="panel">패널 좌하단</option>
-        <option value="custom">ORG (직접 지정)</option></select>
-        <button id="pickOrigin" aria-pressed="false">ORG 원점 지정</button></div>
-      <p class="note" style="margin-top:6px" id="originNote"></p></section>
+    </div>
+    <div class="grp"><div class="gh">보드 정보</div>
     <section><h2>패널 정보</h2><table id="info"></table></section>
     <section class="helponly"><h2>드릴 공구</h2><table id="drill"></table></section>
+    </div>
   </aside>
   <div class="stage" id="stage"><canvas id="cv"></canvas><div class="busy" id="busy" hidden>부품 좌표 계산 중…</div></div>
   <section class="parts">
@@ -1759,6 +1771,8 @@ $('bomCopy').onclick=async()=>{ const t=bomCsv().replace('﻿',''); try{ await n
 renderBom();
 
 (function(){const h=$('helpBtn'); const set=v=>{document.body.classList.toggle('help',v); h.setAttribute('aria-pressed',v); try{localStorage.setItem('pcb.help',v?'1':'');}catch(e){}}; let v=false; try{v=localStorage.getItem('pcb.help')==='1';}catch(e){} set(v); h.onclick=()=>set(!document.body.classList.contains('help'));})();
+
+$('silkOpen').onclick=()=>{const bd=$('silkBody'), open=bd.hidden; bd.hidden=!open; $('silkOpen').setAttribute('aria-pressed',open); if(!open){ for(const id of ['silkBox','silkPlace']){ const e=$(id); if(e&&e.getAttribute('aria-pressed')==='true') e.click(); } } };
 </script>
 
 <style>#rfReadBtn,#rfAll,#bomRun,#panelRead,#typeRead,#refRead{display:none!important}</style>
