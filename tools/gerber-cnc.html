@@ -7776,7 +7776,7 @@ pre.gc .cur .n{color:inherit}
     <input type="file" id="ncIn" accept=".nc,.tap,.ngc,.gcode,.cnc,.txt" multiple hidden>
     <div class="dd"><button class="ddb primary" aria-haspopup="true" aria-expanded="false">저장 ▾</button>
       <div class="ddm right" hidden role="menu">
-        <button id="saveBtn" role="menuitem">NC 저장<small>드릴·윤곽 가공 (.NC)</small></button><button id="saveCdBtn" role="menuitem">센터드릴만 NC 저장<small>센터드릴 공정만 (.NC)</small></button>
+        <button id="saveBtn" role="menuitem">NC 저장<small>드릴·윤곽 가공 (.NC)</small></button><button id="saveCdBtn" role="menuitem">센터드릴만 NC 저장<small>센터드릴 공정만 (.NC)</small></button><button id="saveDrBtn" role="menuitem">드릴만 NC 저장<small>드릴 홀만 (.NC)</small></button><button id="saveCutBtn" role="menuitem">윤곽만 NC 저장<small>윤곽·엔드밀 홀만 (.NC)</small></button>
         <button id="projBtn" role="menuitem">프로젝트 저장<small>편집 · 가공 조건 · 원본까지 ZIP, 다시 불러와 이어서 작업</small></button>
         <button id="zipBtn" role="menuitem">DXF · 좌표 저장<small>DXF + 홀 좌표 CSV + 어레이 정보</small></button>
         <button id="copyBtn" role="menuitem">G-code 복사<small>클립보드로</small></button>
@@ -8710,6 +8710,7 @@ const isDrillL=L=>!!(L.drill&&isCircle(L));
 function defOrder(b){ return b.loops.filter(L=>!isDrillL(L)).map((L,i)=>[L,i]).sort((a,c)=>c[0].depth-a[0].depth||a[1]-c[1]).map(x=>x[0]); }
 function curOrder(b){ const d=defOrder(b); if(!b.cutOrder) return d; const keep=b.cutOrder.filter(L=>b.loops.includes(L)&&!isDrillL(L)); return [...keep,...d.filter(L=>!keep.includes(L))]; }
 function moveOrder(L,dir){ const b=B(); const o=curOrder(b); const i=o.indexOf(L), j=i+dir; if(i<0||j<0||j>=o.length) return; [o[i],o[j]]=[o[j],o[i]]; b.cutOrder=o; buildLoopsUI(); refresh(); }
+let ONLY=null; // 'drill' = drilled holes only, 'cut' = contours + milled holes only
 function makeJob(b,gid){ if(gid==null){ const used=usedGroups(b); if(used.length>1){ const Js=used.map(g=>makeJob(b,g)); return {...Js[0],holes:Js.flatMap(j=>j.holes),cuts:Js.flatMap(j=>j.cuts),groups:Js}; } gid=used[0]||1; }
   const p=P(), o=origin(b), toMM=(x,y)=>[(x-o[0])*MM,(y-o[1])*MM]; p.tool=toolOf(gid); p.gid=gid;
   const depth=p.thick+p.over, passes=[]; for(let z=p.step;;z+=p.step){ if(z>=depth-1e-6){passes.push(depth);break;} passes.push(z); }
@@ -8738,7 +8739,8 @@ function makeJob(b,gid){ if(gid==null){ const used=usedGroups(b); if(used.length
     for(const [dx,dy] of offs) for(const st of stages) for(const q of st.paths){ const m=q.map(([x,y])=>[x+dx,y+dy]); cuts.push({loop:L,mm:m,len:perim(m),passes:st.passes,kind:st.kind,depth:dL,tabs:L.side==='out'||L.side==='in'?p.tabs:0}); } }
   // inner contours of every copy first, then outer contours
   const ordL=curOrder(b); cuts.sort((a,c)=>ordL.indexOf(a.loop)-ordL.indexOf(c.loop));
-  return {p,o,passes,finPasses,depth,holes,cuts,offs,pitch:[pitchX,pitchY],n:[nx,ny],gid};
+  const holesO=ONLY==='drill'?holes.filter(h=>isDrilledHole(h,p)):ONLY==='cut'?holes.filter(h=>!isDrilledHole(h,p)):holes;
+  return {p,o,passes,finPasses,depth,holes:holesO,cuts:ONLY==='drill'?[]:cuts,offs,pitch:[pitchX,pitchY],n:[nx,ny],gid};
 }
 // Output follows the shop's existing Mach3 programs (ucamcam output, 2026-11-02): same start/end block, G00/G01 with
 // three decimals on every axis, R-format arcs (no IJ-mode dependency), Z3 approach, 20° ramp entry on contours, helical holes.
@@ -8796,8 +8798,11 @@ function gcodeOne(b,J,first,last){ const p=J.p, L=[]; let t=0; const out=s=>L.pu
 }
 // centre drill (12/8 홍반장): spot every drilled point with the centre drill before the drill / end mill passes
 function isDrilledHole(h,p){ const holeR=(p.holeD-p.tool)/2; return h.drill||p.holeMode==='drill'||(p.holeMode!=='mill'&&holeR<=0.02); }
-function centerPart(b,J,first,last){ const Js=J.groups||[J]; const pts=[]; for(const Jg of Js) for(const h of Jg.holes) if(isDrilledHole(h,Jg.p)&&h.cd!==false) pts.push(h); if(!pts.length) return null;
-  const p={...J.p,tool:J.p.cdD,rpm:J.p.cdRpm,plunge:J.p.cdFeed}, L=[], out=s=>L.push(s), XY=(x,y)=>`X${f3(x)} Y${f3(y)}`, safe=f3(p.safe); let t=0;
+function cdDepthOf(p){ return +Math.min(p.cdDepth,p.step>0?p.step:p.cdDepth,p.thick+p.over).toFixed(3); }
+function centerPart(b,J,first,last){ const Js=J.groups||[J]; const pts=[]; for(const Jg of Js) for(const h of Jg.holes) if(isDrilledHole(h,Jg.p)&&h.cd!==false) pts.push(h);
+  for(const L of b.loops.filter(l=>l.on&&isCircle(l)&&!l.drill&&l.cd2===true)){ const [cx,cy]=circleOf(L); for(const [dx,dy] of J.offs) pts.push({mm:[(cx-J.o[0])*MM+dx,(cy-J.o[1])*MM+dy]}); }
+  if(!pts.length) return null;
+  const p={...J.p,tool:J.p.cdD,rpm:J.p.cdRpm,plunge:J.p.cdFeed,cdDepth:cdDepthOf(J.p)}, L=[], out=s=>L.push(s), XY=(x,y)=>`X${f3(x)} Y${f3(y)}`, safe=f3(p.safe); let t=0;
   for(const s of tplLines(first?'startCode':'tcCode',p)) out(s);
   if(first) out(`G00 X0.000 Y0.000 Z${safe} F${RAPIDF} `);
   for(const h of nnOrder(pts.map(h=>({...h,x:h.mm[0],y:h.mm[1]})),[0,0])){ out(`G00 ${XY(h.x,h.y)} Z${safe} `); out(`G00 ${XY(h.x,h.y)} Z3.000 `); out(`G01 ${XY(h.x,h.y)} Z0.000 F${p.plunge} `); const zs=[]; for(let z=p.cdStep;;z+=p.cdStep){ if(z>=p.cdDepth-1e-6){zs.push(p.cdDepth);break;} zs.push(z); } zs.forEach((z,k)=>{ if(k>0) out(`G00 ${XY(h.x,h.y)} Z${f3(-zs[k-1]+0.2)} `); out(`G01 ${XY(h.x,h.y)} Z${f3(-z)} F${p.plunge} `); if(k<zs.length-1) out(`G00 ${XY(h.x,h.y)} Z${f3(p.drillRet)} `); }); if(p.drillDwell>0) out(`G04 P${+p.drillDwell.toFixed(2)}`); out(`G00 ${XY(h.x,h.y)} Z${safe} `); t+=(p.cdDepth+3)*2/p.plunge+0.02; }
@@ -9157,12 +9162,13 @@ function drillInputs(items,onChange){ const box=document.createElement('div'); b
     i.onchange=()=>{ pushHist(); const v=i.value===''?null:Math.max(0,+i.value); for(const it of items) it[k]=v; onChange&&onChange(); refresh(); };
     const u=document.createElement('span'); u.className='note'; u.textContent='mm'; box.append(l,i,u); }
   return box; }
-function cdTargets(b){ return [...(b.holes||[]).filter(h=>h.on),...(b.loops||[]).filter(l=>l.on&&l.drill&&isCircle(l))]; }
+function cdTargets(b){ return [...(b.holes||[]).filter(h=>h.on),...(b.loops||[]).filter(l=>l.on&&isCircle(l))]; }
+function cdEff(it){ return it.pts?(it.drill?it.cd2!==false:it.cd2===true):it.cd!==false; }
 function cdOf(it){ return it.pts?it.cd2:it.cd; } function cdSet(it,v){ if(it.pts) it.cd2=v; else it.cd=v; }
-function renderCdRow(){ const b=B(); if(!b||!$('cdRow')) return; const tg=cdTargets(b); $('cdRowD').textContent='Ø'+$('cdD').value; $('cdRowN').textContent=tg.filter(it=>cdOf(it)!==false).length+'개'; }
-setTimeout(()=>{ $('cdAssign').onclick=()=>{ const s=[...selset].filter(it=>!it.pts||(it.drill&&isCircle(it))); if(!s.length){ toast('먼저 "선택·이동"으로 홀이나 드릴 원을 고르세요'); return; } pushHist(); s.forEach(it=>cdSet(it,true)); refresh(); toast(`${s.length}개를 센터드릴로 찍습니다`); };
-  $('cdUn').onclick=()=>{ const s=[...selset].filter(it=>!it.pts||(it.drill&&isCircle(it))); if(!s.length){ toast('먼저 "선택·이동"으로 홀이나 드릴 원을 고르세요'); return; } pushHist(); s.forEach(it=>cdSet(it,false)); refresh(); toast(`${s.length}개를 센터드릴에서 뺐습니다`); };
-  $('cdAll').onclick=()=>{ const b=B(); pushHist(); cdTargets(b).forEach(it=>cdSet(it,true)); refresh(); toast('드릴 홀 전체를 센터드릴로 찍습니다'); }; },0);
+function renderCdRow(){ const b=B(); if(!b||!$('cdRow')) return; const tg=cdTargets(b); $('cdRowD').textContent='Ø'+$('cdD').value; $('cdRowN').textContent=tg.filter(cdEff).length+'개'; const p=P(); $('cdRowD').textContent='Ø'+$('cdD').value+' · 깊이 '+cdDepthOf(p); }
+setTimeout(()=>{ $('cdAssign').onclick=()=>{ const s=[...selset].filter(it=>!it.pts||isCircle(it)); if(!s.length){ toast('도면에서 원이나 홀을 먼저 고르세요 (선택·이동, Shift로 여러 개)'); return; } pushHist(); s.forEach(it=>cdSet(it,true)); refresh(); toast(`${s.length}개를 센터드릴로 찍습니다`); };
+  $('cdUn').onclick=()=>{ const s=[...selset].filter(it=>!it.pts||isCircle(it)); if(!s.length){ toast('도면에서 원이나 홀을 먼저 고르세요 (선택·이동, Shift로 여러 개)'); return; } pushHist(); s.forEach(it=>cdSet(it,false)); refresh(); toast(`${s.length}개를 센터드릴에서 뺐습니다`); };
+  $('cdAll').onclick=()=>{ const b=B(); pushHist(); cdTargets(b).forEach(it=>cdSet(it,true)); refresh(); toast('원·홀 전체를 센터드릴로 찍습니다'); }; },0);
 function renderGroups(force){ const el=$('grpList'); if(!el) return; const b=B(); const cnt=id=>b?[...(b.loops||[]),...(b.holes||[])].filter(it=>it.on&&gidOf(it)===id).length:0;
   if(!force&&el.dataset.sig===TG.map(g=>g.id).join(',')){ TG.forEach((g,i)=>{ const r=el.children[i]; if(!r) return; r.querySelector('.cnt').textContent=cnt(g.id)+'개'; const t1=r.querySelector('.t1'); if(t1) t1.textContent=$('tool').value+' (오른쪽)'; }); return; }
   el.dataset.sig=TG.map(g=>g.id).join(','); el.innerHTML='';
@@ -9184,6 +9190,7 @@ function commonSettings(items){ const box=document.createElement('div'); box.cla
   row('가공', chk(same(it=>!!it.on), v=>items.forEach(it=>it.on=v)));
   { const dv=same(it=>it.pts&&!(it.drill&&isCircle(it))?(it.cd??''):(it.dd??'')); const di=document.createElement('input'); di.type='number'; di.step='0.1'; di.min='0'; di.style.cssText='width:64px;font-size:12px;padding:2px 4px'; di.value=dv===undefined?'':dv; di.placeholder=dv===undefined?'여러 값':'기본 '+(+$('thick').value+ +$('over').value);
     di.onchange=()=>{ pushHist(); const v=parseFloat(di.value); const val=v>0?v:null; items.forEach(it=>{ if(it.pts) it.cd=val; it.dd=val; }); buildLoopsUI(); refresh(); renderEdit(); }; row('깊이 mm', di); }
+  { const ci=items.filter(it=>!it.pts||isCircle(it)); if(ci.length===items.length) row('센터드릴', chk(same(cdEff), v=>items.forEach(it=>cdSet(it,v)))); }
   row('그룹 (공구)', sel(TG.map(g=>[String(g.id),`T${g.id} Ø${toolOf(g.id)}`]), (v=>v===undefined?v:String(v))(same(it=>gidOf(it))), v=>items.forEach(it=>it.grp=+v)));
   if(loops.length){
     const sideOpts=[['out','바깥'],['in','안쪽 (엔드밀)'],['on','선 위']]; if(circ) sideOpts.push(['drill','드릴 (중심 찍기)']);
@@ -9261,6 +9268,8 @@ $('saveBtn').onclick=async()=>{const b=B(); if(!b||!b._g) return; if(b.isNc){toa
     try{ await dl.save({filename:base+'.txt',data:b._g.text}); toast(base+'.txt 저장했습니다 (Mach3에서 그대로 열림, 필요하면 .nc로 이름만 바꾸세요)'); return; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return;} if(e&&e.code==='rate_limited'){toast('잠시 후 다시 눌러 주세요');return;} } }
   saveFile(base+'.NC',new Blob([b._g.text],{type:'text/plain'})); };
 $('saveCdBtn').onclick=async()=>{const b=B(); if(!b||!b._g||b.isNc) return; if(!b._g.center){ toast('드릴로 찍는 홀이 없습니다'); return; } const base=b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T'; await saveNc(base+'_CENTER_D'+b._g.parts[0].tool,b._g.center); };
+async function saveOnly(kind,suf){ const b=B(); if(!b||!b._g||b.isNc) return; ONLY=kind; let g; try{ const J=makeJob(b); const Js=J.groups||[J]; if(!Js.some(j=>j.holes.length||j.cuts.length)){ toast(kind==='drill'?'드릴 홀이 없습니다':'윤곽이 없습니다'); return; } g=gcode(b); } finally{ ONLY=null; } const base=b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T'; await saveNc(base+suf,g.main); }
+$('saveDrBtn').onclick=()=>saveOnly('drill','_DRILL'); $('saveCutBtn').onclick=()=>saveOnly('cut','_CUT');
 $('zipBtn').onclick=async()=>{const b=B(); if(!b||!b._g||b.isNc) return; await saveZip(b,b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T');};
 /* ---------- CAM project: edits + settings + source, separate from the NC output ---------- */
 const SETTING_IDS=['cdD','cdDepth','cdStep','cdFeed','cdRpm','preset',...PKEYS,'holeSrc','holeMode','tcMode','startCode','tcCode','endCode','originSel','startSel','nx','ny','gx','gy','rectR'];
