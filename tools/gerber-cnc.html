@@ -7883,7 +7883,7 @@ pre.gc .cur .n{color:inherit}
       <div class="row" style="margin-top:4px"><button id="tplReset">기본값으로</button></div></section>
     <section id="toolSum"><h2>공구</h2><div class="stats" id="toolStats"></div><div class="row" style="margin-top:6px"><button id="toolBtn2">공구 설정…</button></div></section>
     <section><h2>작업 요약</h2><div class="stats" id="stats"></div></section>
-    <section><h2>G-code 미리보기</h2><pre class="gc" id="gc"></pre></section>
+    <section><h2 style="display:flex;justify-content:space-between;align-items:center">G-code 미리보기 <select id="gcSel" style="width:auto;font-size:12px;padding:1px 4px"><option value="main">드릴·윤곽</option><option value="center">센터드릴</option></select></h2><pre class="gc" id="gc"></pre></section>
   </aside>
 </main>
 <div class="readout" id="readout"></div>
@@ -8799,7 +8799,7 @@ function gcodeOne(b,J,first,last){ const p=J.p, L=[]; let t=0; const out=s=>L.pu
 // centre drill (12/8 홍반장): spot every drilled point with the centre drill before the drill / end mill passes
 function isDrilledHole(h,p){ const holeR=(p.holeD-p.tool)/2; return h.drill||p.holeMode==='drill'||(p.holeMode!=='mill'&&holeR<=0.02); }
 function cdDepthOf(p){ return +Math.min(p.cdDepth,p.step>0?p.step:p.cdDepth,p.thick+p.over).toFixed(3); }
-function centerPart(b,J,first,last){ const Js=J.groups||[J]; const pts=[]; for(const Jg of Js) for(const h of Jg.holes) if(isDrilledHole(h,Jg.p)&&h.cd!==false) pts.push(h);
+function centerPart(b,J,first,last){ const Js=J.groups||[J]; const pts=[]; for(const Jg of Js) for(const h of Jg.holes) if(isDrilledHole(h,Jg.p)?h.cd!==false:h.cd===true) pts.push(h);
   for(const L of b.loops.filter(l=>l.on&&isCircle(l)&&!l.drill&&l.cd2===true)){ const [cx,cy]=circleOf(L); for(const [dx,dy] of J.offs) pts.push({mm:[(cx-J.o[0])*MM+dx,(cy-J.o[1])*MM+dy]}); }
   if(!pts.length) return null;
   const p={...J.p,tool:J.p.cdD,rpm:J.p.cdRpm,plunge:J.p.cdFeed,cdDepth:cdDepthOf(J.p)}, L=[], out=s=>L.push(s), XY=(x,y)=>`X${f3(x)} Y${f3(y)}`, safe=f3(p.safe); let t=0;
@@ -8848,6 +8848,8 @@ function draw(){ ctx.setTransform(1,0,0,1,0,0); ctx.fillStyle='#121410'; ctx.fil
   for(const h of b.holes||[]){ const [sx,sy]=toS(h.x,h.y); ctx.beginPath(); ctx.arc(sx,sy,Math.max(rH,2.5*dpr),0,7); if(h.on){ctx.fillStyle='rgba(63,208,255,.35)';ctx.fill();ctx.strokeStyle=gidOf(h)===1?'#3fd0ff':gCol(gidOf(h));ctx.lineWidth=1.3*dpr;ctx.stroke();} else {ctx.strokeStyle='#5b6052';ctx.lineWidth=1*dpr;ctx.stroke();} }
   if(J&&J.offs.length>1){ for(const h of J.holes){ if(b.holes.some(q=>Math.abs(q.x-h.x)<1&&Math.abs(q.y-h.y)<1)) continue; const [sx,sy]=toS(h.x,h.y); ctx.beginPath(); ctx.arc(sx,sy,Math.max(rH,2*dpr),0,7); ctx.strokeStyle='rgba(63,208,255,.8)'; ctx.lineWidth=1*dpr; ctx.stroke(); } }
   if(J&&J.holes.length>1&&view.s*MM*10>1.5){ ctx.strokeStyle='rgba(255,255,255,.18)'; ctx.lineWidth=1*dpr; ctx.beginPath(); J.holes.forEach((h,i)=>{const [sx,sy]=toS(h.x,h.y); i?ctx.lineTo(sx,sy):ctx.moveTo(sx,sy);}); ctx.stroke(); }
+  if(J&&J.p.cdOn){ ctx.strokeStyle='#3fd0ff'; ctx.fillStyle='#3fd0ff'; ctx.lineWidth=1.5*dpr; ctx.font=`bold ${11*dpr}px "IBM Plex Mono",monospace`; const k=6*dpr;
+    for(const it of cdTargets(b).filter(cdEff)){ const [cx,cy]=it.pts?circleOf(it):[it.x,it.y]; const [sx,sy]=toS(cx,cy); ctx.beginPath(); ctx.moveTo(sx-k,sy);ctx.lineTo(sx+k,sy);ctx.moveTo(sx,sy-k);ctx.lineTo(sx,sy+k); ctx.stroke(); ctx.fillText('C',sx+k*0.6,sy-k*0.6); } }
   for(const q of handlesOf()){ const [sx,sy]=toS(q.p[0],q.p[1]); ctx.fillStyle='#ffffff'; ctx.strokeStyle='#121410'; ctx.lineWidth=1*dpr; ctx.fillRect(sx-5*dpr,sy-5*dpr,10*dpr,10*dpr); ctx.strokeRect(sx-5*dpr,sy-5*dpr,10*dpr,10*dpr); }
   for(const it of selset){ if(it.pts) line(it.pts,'#ffffff',3); else { const [sx,sy]=toS(it.x,it.y); ctx.beginPath(); ctx.arc(sx,sy,Math.max(rH,3*dpr)+3*dpr,0,7); ctx.strokeStyle='#fff'; ctx.lineWidth=2*dpr; ctx.stroke(); } }
   if(ghost){ ctx.setLineDash([4*dpr,3*dpr]); line(shapePts(ghost),'#ffffff',1.5); ctx.setLineDash([]); const t=ghost.type==='circle'?`D ${(ghost.r*2*MM).toFixed(1)}`:`${(ghost.w*MM).toFixed(1)} × ${(ghost.h*MM).toFixed(1)}`; const [sx,sy]=toS(ghost.type==='circle'?ghost.cx:ghost.x+ghost.w,ghost.type==='circle'?ghost.cy:ghost.y+ghost.h); ctx.font=`${12*dpr}px "IBM Plex Mono",monospace`; ctx.fillStyle='#fff'; ctx.fillText(t,sx+6*dpr,sy-6*dpr); }
@@ -8874,7 +8876,7 @@ function simAt(t){ const S=sim.segs; let lo=0,hi=S.length-1; while(lo<hi){const 
 function ensureSim(){ const b=B(); if(!b||!b._g) return null; if(!sim||sim.src!==b._g.text){ const keep=sim&&sim.src===b._g.text; if(!keep){ sim=parseSim(b._g.text); sim.src=b._g.text; } } return sim; }
 // G-code panel follows the simulation: a window of lines around the one being executed, highlighted
 let gcLines=[], gcShown=-1;
-function gcView(ln){ if(ln===gcShown||!gcLines.length) return; gcShown=ln; const a=ln?Math.max(0,ln-9):0, z=ln?Math.min(gcLines.length,ln+14):Math.min(gcLines.length,40);
+function gcView(ln){ if(ln===gcShown||!gcLines.length) return; if(ln&&$('gcSel')&&$('gcSel').value==='center') return; gcShown=ln; const a=ln?Math.max(0,ln-9):0, z=ln?Math.min(gcLines.length,ln+14):Math.min(gcLines.length,40);
   let h=a>0?`<span class="n">…</span>\n`:''; for(let i=a;i<z;i++){ const t=esc(gcLines[i]); h+=i+1===ln?`<span class="cur"><span class="n">${i+1}</span>${t}</span>`:`<span class="n">${i+1}</span>${t}\n`; }
   if(z<gcLines.length) h+=`<span class="n">…</span> (전체 ${gcLines.length}줄)`; const el=$('gc'); el.innerHTML=h; const c=el.querySelector('.cur'); if(c) el.scrollTop=Math.max(0,c.offsetTop-el.clientHeight/2); }
 function simStatus(){ if(!sim){$('simSt').textContent='G-code를 그대로 읽어 공구 움직임을 재생합니다'; return;} const p=simAt(sim.t), mm=v=>v.toFixed(2), tm=m=>{const s=Math.round(m*60); return Math.floor(s/60)+':'+String(s%60).padStart(2,'0');};
@@ -9127,8 +9129,8 @@ function refresh(){const b=B(); if(!b) return;
   renderGroups(); renderCdRow(); buildHolesUI(); toolSummary(); foldSums(b); const on=(b.holes||[]).filter(h=>h.on).length; $('holeNote').textContent=b.comps?`${(b.holes||[]).length}개 중 ${on}개 가공`:'LED 위치 계산 중…';
   const o=jobCache?jobCache.o:origin(b); $('originNote').textContent=$('originSel').value==='pick'&&!b.org?'"원점 클릭"을 누르고 보드에서 점을 고르세요.':'G-code와 DXF의 (0,0)이 이 점입니다. 기계 원점도 같은 곳에 맞추세요.';
   if(g){ const J=g.job, cl=J.cuts.reduce((s,c)=>s+c.len,0);
-    $('stats').innerHTML=`<span>LED 홀</span><span>${J.holes.length}개 × ${J.p.holeD}φ</span><span>외곽</span><span>${J.cuts.length}개 · ${cl.toFixed(0)} mm</span><span>절입</span><span>${J.passes.length}회 (${J.depth.toFixed(2)} mm)</span><span>예상 시간</span><span>약 ${Math.ceil(g.minutes)}분</span><span>G-code</span><span>${g.text.split('\n').length-1}줄</span>`+(g.parts.length>1?`<span>공구</span><span>${g.parts.map(q=>(q.gid==='C'?'센터':'T'+q.gid)+' Ø'+q.tool).join(' → ')}</span>`:'');
-    gcLines=g.text.split('\r\n'); gcShown=-1; gcView(0); }
+    $('stats').innerHTML=`<span>LED 홀</span><span>${J.holes.length}개 × ${J.p.holeD}φ</span><span>외곽</span><span>${J.cuts.length}개 · ${cl.toFixed(0)} mm</span><span>절입</span><span>${J.passes.length}회 (${J.depth.toFixed(2)} mm)</span><span>예상 시간</span><span>약 ${Math.ceil(g.minutes)}분</span><span>G-code</span><span>${g.text.split('\n').length-1}줄</span>`+(J.p.cdOn?`<span>센터드릴</span><span>${b?cdTargets(b).filter(cdEff).length:0}개 (Ø${J.p.cdD}, 깊이 ${cdDepthOf(J.p)})</span>`:'')+(g.parts.length>1?`<span>공구</span><span>${g.parts.map(q=>(q.gid==='C'?'센터':'T'+q.gid)+' Ø'+q.tool).join(' → ')}</span>`:'');
+    gcLines=($('gcSel').value==='center'?(g.center||'(센터드릴할 홀이 없습니다)'):g.text).split('\r\n'); gcShown=-1; gcView(0); }
   draw(); }
 setTimeout(()=>{setMode('toggle'); renderEdit();},0);
 async function select(n){cur=n; selset.clear(); meas.a=meas.b=meas.hover=null; buildTabs(); const b=B(); if(!b.fromProject) $('holeSrc').value=b.isDxf?'dxf':($('holeSrc').value==='dxf'?'dip2':$('holeSrc').value);
@@ -9163,7 +9165,7 @@ function drillInputs(items,onChange){ const box=document.createElement('div'); b
     const u=document.createElement('span'); u.className='note'; u.textContent='mm'; box.append(l,i,u); }
   return box; }
 function cdTargets(b){ return [...(b.holes||[]).filter(h=>h.on),...(b.loops||[]).filter(l=>l.on&&isCircle(l))]; }
-function cdEff(it){ return it.pts?(it.drill?it.cd2!==false:it.cd2===true):it.cd!==false; }
+function cdEff(it){ return it.pts?(it.drill?it.cd2!==false:it.cd2===true):(isDrilledHole(it,P())?it.cd!==false:it.cd===true); }
 function cdOf(it){ return it.pts?it.cd2:it.cd; } function cdSet(it,v){ if(it.pts) it.cd2=v; else it.cd=v; }
 function renderCdRow(){ const b=B(); if(!b||!$('cdRow')) return; const tg=cdTargets(b); $('cdRowD').textContent='Ø'+$('cdD').value; $('cdRowN').textContent=tg.filter(cdEff).length+'개'; const p=P(); $('cdRowD').textContent='Ø'+$('cdD').value+' · 깊이 '+cdDepthOf(p); }
 setTimeout(()=>{ $('cdAssign').onclick=()=>{ const s=[...selset].filter(it=>!it.pts||isCircle(it)); if(!s.length){ toast('도면에서 원이나 홀을 먼저 고르세요 (선택·이동, Shift로 여러 개)'); return; } pushHist(); s.forEach(it=>cdSet(it,true)); refresh(); toast(`${s.length}개를 센터드릴로 찍습니다`); };
@@ -9270,6 +9272,7 @@ $('saveBtn').onclick=async()=>{const b=B(); if(!b||!b._g) return; if(b.isNc){toa
 $('saveCdBtn').onclick=async()=>{const b=B(); if(!b||!b._g||b.isNc) return; if(!b._g.center){ toast('드릴로 찍는 홀이 없습니다'); return; } const base=b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T'; await saveNc(base+'_CENTER_D'+b._g.parts[0].tool,b._g.center); };
 async function saveOnly(kind,suf){ const b=B(); if(!b||!b._g||b.isNc) return; ONLY=kind; let g; try{ const J=makeJob(b); const Js=J.groups||[J]; if(!Js.some(j=>j.holes.length||j.cuts.length)){ toast(kind==='drill'?'드릴 홀이 없습니다':'윤곽이 없습니다'); return; } g=gcode(b); } finally{ ONLY=null; } const base=b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T'; await saveNc(base+suf,g.main); }
 $('saveDrBtn').onclick=()=>saveOnly('drill','_DRILL'); $('saveCutBtn').onclick=()=>saveOnly('cut','_CUT');
+$('gcSel').onchange=()=>refresh();
 $('zipBtn').onclick=async()=>{const b=B(); if(!b||!b._g||b.isNc) return; await saveZip(b,b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T');};
 /* ---------- CAM project: edits + settings + source, separate from the NC output ---------- */
 const SETTING_IDS=['cdD','cdDepth','cdStep','cdFeed','cdRpm','preset',...PKEYS,'holeSrc','holeMode','tcMode','startCode','tcCode','endCode','originSel','startSel','nx','ny','gx','gy','rectR'];
