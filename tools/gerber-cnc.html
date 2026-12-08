@@ -7697,7 +7697,7 @@ h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mute
 .gtpl{width:100%;box-sizing:border-box;font-family:var(--f-mono);font-size:12px;margin:2px 0 6px;resize:vertical;background:inherit;color:inherit;border:1px solid var(--line,#3d4236);border-radius:4px;padding:4px}
 #left p.note,#right p.note{display:none}
 #right #tplLegend{display:block}
-#toolDlg{border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg);padding:0;width:min(560px,94vw);max-height:88vh}
+#toolDlg{position:fixed;inset:64px 12px auto auto;margin:0;z-index:40;box-shadow:0 8px 30px rgba(0,0,0,.45);border:1px solid var(--line);border-radius:10px;background:var(--panel);color:var(--fg);padding:0;width:min(560px,94vw);max-height:88vh}
 #toolDlg::backdrop{background:rgba(0,0,0,.5)}
 #toolDlg .dh{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}
 #toolDlg .dh b{flex:1}
@@ -7752,7 +7752,7 @@ pre.gc{font-family:var(--f-mono);font-size:11.5px;background:var(--bg);border:1p
 pre.gc .n{color:var(--muted);display:inline-block;min-width:3.6em;user-select:none}
 pre.gc .cur{background:var(--accent);color:var(--accent-fg);display:block;border-radius:3px}
 pre.gc .cur .n{color:inherit}
-.toast{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:13px;z-index:20;max-width:90vw}
+.toast{z-index:60;position:fixed;left:50%;transform:translateX(-50%);bottom:calc(16px + env(safe-area-inset-bottom,0px));background:var(--fg);color:var(--bg);padding:8px 14px;border-radius:6px;font-size:13px;z-index:20;max-width:90vw}
 @media (max-width:1200px){main{grid-template-columns:250px minmax(0,1fr)}#right{grid-column:1/-1}}
 @media (max-width:760px){main{grid-template-columns:1fr;grid-template-rows:minmax(360px,60vh) auto auto}#left{order:2}.stage{order:1}#right{order:3}}
 </style>
@@ -9212,7 +9212,7 @@ function commonSettings(items){ const box=document.createElement('div'); box.cla
   for(const id of ['cdD','cdDepth','cdStep','cdFeed','cdRpm']){ const l=document.querySelector(`label[for="${id}"]`); if(l){ const c=l.nextElementSibling; d.querySelector('#tdCenter').append(l,c); } }
   const gs=$('grpList').closest('section'), ts=$('startCode').closest('section'); panes[1].appendChild(gs); panes[2].appendChild(ts);
   for(const tb of d.querySelectorAll('[role=tab]')) tb.onclick=()=>{ d.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===tb)); panes.forEach((p,i)=>p.hidden=String(i)!==tb.dataset.p); };
-  const open=()=>{ renderGroups(true); d.showModal(); }; $('toolBtn').onclick=open; $('toolBtn2').onclick=open; $('toolClose').onclick=()=>d.close();
+  const open=()=>{ renderGroups(true); if(!d.open) d.show(); }; document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&d.open&&!e.target.matches('input,select,textarea')) d.close(); }); $('toolBtn').onclick=open; $('toolBtn2').onclick=open; $('toolClose').onclick=()=>d.close();
   d.addEventListener('click',e=>{ if(e.target===d) d.close(); }); })();
 function toolSummary(){ const el=$('toolStats'); if(!el) return; el.innerHTML=TG.map(g=>`<span>T${g.id}</span><span>Ø${esc(String(toolOf(g.id)))} mm</span>`).join('')+`<span>이송 / 하강</span><span>${esc($('feed').value)} / ${esc($('plunge').value)}</span><span>스핀들</span><span>${esc($('rpm').value)} rpm</span><span>드릴</span><span>${esc($('drillStep').value)}mm씩, 후진 Z${esc($('drillRet').value)}</span>`; }
 // LED 홀 / 외곽: fold open on a click of the heading (홍반장 12/2); closed by default, the state is remembered
