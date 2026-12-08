@@ -7788,7 +7788,7 @@ pre.gc .cur .n{color:inherit}
   <aside id="left">
     <section><h2>가공 그룹 (공구)</h2>
       <div class="list" id="grpList"></div>
-      <div class="grow" id="cdRow" style="border-top:1px dashed var(--line);margin-top:4px;padding-top:6px"><span class="dot" style="background:#3fd0ff"></span><b>C</b><span>센터드릴 <span class="note" id="cdRowD"></span></span><span class="note" id="cdRowN"></span><span><button id="cdAssign">선택 지정</button> <button id="cdUn">선택 제외</button> <button id="cdAll">전체</button></span></div>
+      <div class="grow" id="cdRow" style="border-top:1px dashed var(--line);margin-top:4px;padding-top:6px"><span class="dot" style="background:#3fd0ff"></span><b>C</b><span>센터드릴 <span class="note" id="cdRowD"></span> <span class="note">깊이</span> <input id="cdRowDep" type="number" step="0.1" min="0.1" aria-label="센터드릴 가공 깊이 mm"><span class="note">mm</span></span><span class="note" id="cdRowN"></span><span><button id="cdAssign">선택 지정</button> <button id="cdUn">선택 제외</button> <button id="cdAll">전체</button></span></div>
       <div class="row" style="margin-top:6px"><button id="grpAdd">+ 그룹 추가</button><select id="tcMode" aria-label="공구 교환 방식"><option value="one">한 파일 (공구 교환 때 멈춤)</option><option value="split">공구별 파일 따로</option></select></div>
       <p class="note" style="margin-top:6px">"선택·이동"으로 원·외곽·홀을 고른 뒤 그룹의 "선택 지정"을 누르면 그 그룹 공구로 가공합니다. T1 공구는 오른쪽 "엔드밀 지름"입니다.</p></section>
     <section class="fold" data-fold="holes"><h2 tabindex="0" role="button">LED 홀 <span class="fsum" id="holeSum"></span></h2>
@@ -8712,8 +8712,8 @@ function curOrder(b){ const d=defOrder(b); if(!b.cutOrder) return d; const keep=
 function moveOrder(L,dir){ const b=B(); const o=curOrder(b); const i=o.indexOf(L), j=i+dir; if(i<0||j<0||j>=o.length) return; [o[i],o[j]]=[o[j],o[i]]; b.cutOrder=o; buildLoopsUI(); refresh(); }
 let ONLY=null; // 'drill' = drilled holes only, 'cut' = contours + milled holes only
 function makeJob(b,gid){ if(gid==null){ const used=usedGroups(b); if(used.length>1){ const Js=used.map(g=>makeJob(b,g)); return {...Js[0],holes:Js.flatMap(j=>j.holes),cuts:Js.flatMap(j=>j.cuts),groups:Js}; } gid=used[0]||1; }
-  const p=P(), o=origin(b), toMM=(x,y)=>[(x-o[0])*MM,(y-o[1])*MM]; p.tool=toolOf(gid); p.gid=gid;
-  const depth=p.thick+p.over, passes=[]; for(let z=p.step;;z+=p.step){ if(z>=depth-1e-6){passes.push(depth);break;} passes.push(z); }
+  const p=P(), o=origin(b), toMM=(x,y)=>[(x-o[0])*MM,(y-o[1])*MM]; p.tool=toolOf(gid); p.gid=gid; p.gdepth=+((TG.find(g=>g.id===gid)||{}).depth)||0;
+  const depth=p.gdepth>0?p.gdepth:p.thick+p.over, passes=[]; for(let z=p.step;;z+=p.step){ if(z>=depth-1e-6){passes.push(depth);break;} passes.push(z); }
   const nx=Math.max(1,Math.round(+$('nx').value||1)), ny=Math.max(1,Math.round(+$('ny').value||1));
   const sel=b.loops.filter(l=>l.on&&!l.drill); const bb=sel.length?sel.reduce((a,l)=>[Math.min(a[0],l.box[0]),Math.min(a[1],l.box[1]),Math.max(a[2],l.box[2]),Math.max(a[3],l.box[3])],[1e12,1e12,-1e12,-1e12]):viewExt(b);
   const pitchX=(bb[2]-bb[0])*MM+(+$('gx').value||0), pitchY=(bb[3]-bb[1])*MM+(+$('gy').value||0);
@@ -8752,7 +8752,7 @@ setTimeout(()=>{ for(const id of Object.keys(TPL_DEF)){ let v=null; try{ v=local
 $('tplReset').onclick=()=>{ for(const id of Object.keys(TPL_DEF)){ $(id).value=TPL_DEF[id]; try{localStorage.removeItem('cnc.'+id);}catch(e){} } refresh(); toast('시작·끝 코드를 기본값으로 돌렸습니다'); }; refresh(); },0);
 function gcodeOne(b,J,first,last){ const p=J.p, L=[]; let t=0; const out=s=>L.push(s);
   const holeR=(p.holeD-p.tool)/2, fx=v=>f3(v===0?0:v), XY=(x,y)=>`X${fx(x)} Y${fx(y)}`, safe=f3(p.safe);
-  for(const s of tplLines(first?'startCode':'tcCode',p)) out(s); // start block / tool change block, editable in "시작·끝 코드" (G04 P = spindle run-up wait, seconds)
+  if(first||!J.sameTool) for(const s of tplLines(first?'startCode':'tcCode',p)) out(s); // start block / tool change block, editable in "시작·끝 코드" (G04 P = spindle run-up wait, seconds)
   out(`G00 X0.000 Y0.000 Z${safe} F${RAPIDF} `);
   if(first) out(`(ELECTRAINER CNC CAM ${asciiName(b.name)} TOOL ${p.tool} STOCK ${p.thick} DEPTH ${f3(J.depth)} HOLES ${J.holes.length}xD${p.holeD} ORIGIN ${asciiOrigin()})`);
   // holes
@@ -8761,7 +8761,7 @@ function gcodeOne(b,J,first,last){ const p=J.p, L=[]; let t=0; const out=s=>L.pu
     if(hR<=0.02){ out(`G00 ${XY(cx,cy)} Z${safe} `); out(`G00 ${XY(cx,cy)} Z3.000 `); out(`G01 ${XY(cx,cy)} Z0.000 F${p.plunge} `);
       // peck drilling: the depth split into equal pecks, retracting to the set height between pecks (2T: 2 × 1.25 mm, back to Z2)
       // peck: advance drillStep, retract to Z drillRet, rapid back to just above the last depth, repeat to the drill depth
-      const dd=h.dd>0?h.dd:p.drillDepth, ds=h.ds>0?h.ds:p.drillStep, dr=h.dr!=null&&h.dr!==''&&h.dr>=0?+h.dr:p.drillRet; const D=dd>0?dd:J.depth, zs=[]; for(let z=ds;;z+=ds){ if(z>=D-1e-6){zs.push(D);break;} zs.push(z); }
+      const dd=h.dd>0?h.dd:p.gdepth>0?p.gdepth:p.drillDepth, ds=h.ds>0?h.ds:p.drillStep, dr=h.dr!=null&&h.dr!==''&&h.dr>=0?+h.dr:p.drillRet; const D=dd>0?dd:J.depth, zs=[]; for(let z=ds;;z+=ds){ if(z>=D-1e-6){zs.push(D);break;} zs.push(z); }
       zs.forEach((z,k)=>{ if(k>0) out(`G00 ${XY(cx,cy)} Z${f3(-zs[k-1]+0.2)} `); out(`G01 ${XY(cx,cy)} Z${f3(-z)} F${p.plunge} `); if(k<zs.length-1) out(`G00 ${XY(cx,cy)} Z${f3(dr)} `); else if(p.drillDwell>0) out(`G04 P${+p.drillDwell.toFixed(2)}`); });
       out(`G00 ${XY(cx,cy)} Z${safe} `); t+=(D+zs.length*(dr+0.2))*2/p.plunge+0.02+p.drillDwell/60; continue; }
     // helix down at most 1 mm per turn, then one full turn at depth, in 180° R-arcs
@@ -8798,7 +8798,7 @@ function gcodeOne(b,J,first,last){ const p=J.p, L=[]; let t=0; const out=s=>L.pu
 }
 // centre drill (12/8 홍반장): spot every drilled point with the centre drill before the drill / end mill passes
 function isDrilledHole(h,p){ const holeR=(p.holeD-p.tool)/2; return h.drill||p.holeMode==='drill'||(p.holeMode!=='mill'&&holeR<=0.02); }
-function cdDepthOf(p){ return +Math.min(p.cdDepth,p.step>0?p.step:p.cdDepth,p.thick+p.over).toFixed(3); }
+function cdDepthOf(p){ return +(+p.cdDepth).toFixed(3); }
 function centerPart(b,J,first,last){ const Js=J.groups||[J]; const pts=[]; const on=J.p.cdOn; if(on) for(const Jg of Js) for(const h of Jg.holes) if(isDrilledHole(h,Jg.p)?h.cd!==false:h.cd===true) pts.push(h);
   for(const L of b.loops.filter(l=>l.on&&isCircle(l)&&(l.cOnly||(on&&!l.drill&&l.cd2===true)))){ const [cx,cy]=circleOf(L); for(const [dx,dy] of J.offs) pts.push({mm:[(cx-J.o[0])*MM+dx,(cy-J.o[1])*MM+dy]}); }
   for(const h of b.holes.filter(h=>h.on&&h.cOnly)) for(const [dx,dy] of J.offs) pts.push({mm:[(h.x-J.o[0])*MM+dx,(h.y-J.o[1])*MM+dy]});
@@ -8811,7 +8811,7 @@ function centerPart(b,J,first,last){ const Js=J.groups||[J]; const pts=[]; const
   return {gid:'C',tool:p.cdD,lines:L,minutes:t}; }
 function gcode(b){ const J=makeJob(b); const Js=J.groups||[J]; const cd=(J.p.cdOn||b.loops.some(l=>l.on&&l.cOnly)||b.holes.some(h=>h.on&&h.cOnly))?centerPart(b,J,true,false):null;
   const parts=Js.map(Jg=>({gid:Jg.gid,tool:Jg.p.tool,J:Jg})); let L=[], m=0;
-  parts.forEach((q,i)=>{ const g=gcodeOne(b,q.J,i===0,i===parts.length-1); L=L.concat(g.lines); m+=g.minutes; q.text=gcodeOne(b,q.J,true,true).text; });
+  parts.forEach((q,i)=>{ q.J.sameTool=i>0&&parts[i-1].tool===q.tool; const g=gcodeOne(b,q.J,i===0,i===parts.length-1); L=L.concat(g.lines); m+=g.minutes; q.text=gcodeOne(b,q.J,true,true).text; });
   if(cd){ const c1=centerPart(b,J,true,true); parts.unshift({gid:'C',tool:cd.tool,text:c1.lines.join('\r\n')+'\r\n'}); }
   const text=L.join('\r\n')+'\r\n'; return {text, minutes:m+(cd?cd.minutes:0), job:J, parts, center:cd?parts[0].text:null, main:text}; }
 function dxf(b){ const J=makeJob(b), o=J.o, p=J.p; const E=[]; const n=v=>(Math.round(v*10000)/10000).toString();
@@ -9162,23 +9162,25 @@ $('holeSrc').onchange=()=>{const b=B(); computeHoles(b); refresh();};
 function drillInputs(items,onChange){ const box=document.createElement('div'); box.className='drillset'; box.style.cssText='grid-column:2/-1;display:grid;grid-template-columns:auto 64px auto;justify-content:start;gap:3px 6px;align-items:center;font-size:12px;margin-top:4px';
   const F=[['dd','깊이','drillDepth'],['ds','1회 전진','drillStep'],['dr','후진 Z','drillRet']];
   for(const [k,lab,def] of F){ const l=document.createElement('span'); l.className='note'; l.textContent=lab; const i=document.createElement('input'); i.type='number'; i.step='0.5'; i.min='0'; i.style.cssText='width:64px;font-size:12px;padding:2px 4px';
-    const vals=[...new Set(items.map(it=>it[k]==null||it[k]===''?'':String(it[k])))]; i.value=vals.length===1?vals[0]:''; i.placeholder=vals.length>1?'여러 값':'기본 '+($(def).value||(def==='drillDepth'?'0':'')); if(def==='drillDepth'&&!(+$(def).value)) i.placeholder=vals.length>1?'여러 값':'관통';
+    const vals=[...new Set(items.map(it=>it[k]==null||it[k]===''?'':String(it[k])))]; i.value=vals.length===1?vals[0]:''; i.placeholder=vals.length>1?'여러 값':'기본 '+($(def).value||(def==='drillDepth'?'0':'')); if(def==='drillDepth'&&!(+$(def).value)) i.placeholder=vals.length>1?'여러 값':'관통'; if(def==='drillDepth'&&vals.length<=1){ const gs=[...new Set(items.map(it=>+((TG.find(g=>g.id===gidOf(it))||{}).depth)||0))]; if(gs.length===1&&gs[0]>0) i.placeholder='그룹 '+gs[0]; }
     i.onchange=()=>{ pushHist(); const v=i.value===''?null:Math.max(0,+i.value); for(const it of items) it[k]=v; onChange&&onChange(); refresh(); };
     const u=document.createElement('span'); u.className='note'; u.textContent='mm'; box.append(l,i,u); }
   return box; }
 function cdTargets(b){ return [...(b.holes||[]).filter(h=>h.on),...(b.loops||[]).filter(l=>l.on&&isCircle(l))]; }
 function cdEff(it){ if(it.cOnly) return true; return it.pts?(it.drill?it.cd2!==false:it.cd2===true):(isDrilledHole(it,P())?it.cd!==false:it.cd===true); }
 function cdOf(it){ return it.pts?it.cd2:it.cd; } function cdSet(it,v){ if(it.pts) it.cd2=v; else it.cd=v; }
-function renderCdRow(){ const b=B(); if(!b||!$('cdRow')) return; const tg=cdTargets(b); $('cdRowD').textContent='Ø'+$('cdD').value; $('cdRowN').textContent=tg.filter(cdEff).length+'개'; const p=P(); $('cdRowD').textContent='Ø'+$('cdD').value+' · 깊이 '+cdDepthOf(p); }
+function renderCdRow(){ const b=B(); if(!b||!$('cdRow')) return; const tg=cdTargets(b); $('cdRowD').textContent='Ø'+$('cdD').value; $('cdRowN').textContent=tg.filter(cdEff).length+'개'; $('cdRowD').textContent='Ø'+$('cdD').value; if(document.activeElement!==$('cdRowDep')) $('cdRowDep').value=$('cdDepth').value; }
 setTimeout(()=>{ $('cdAssign').onclick=()=>{ const s=[...selset].filter(it=>!it.pts||isCircle(it)); if(!s.length){ toast('도면에서 원이나 홀을 먼저 고르세요 (선택·이동, Shift로 여러 개)'); return; } pushHist(); s.forEach(it=>cdSet(it,true)); refresh(); toast(`${s.length}개를 센터드릴로 찍습니다`); };
   $('cdUn').onclick=()=>{ const s=[...selset].filter(it=>!it.pts||isCircle(it)); if(!s.length){ toast('도면에서 원이나 홀을 먼저 고르세요 (선택·이동, Shift로 여러 개)'); return; } pushHist(); s.forEach(it=>cdSet(it,false)); refresh(); toast(`${s.length}개를 센터드릴에서 뺐습니다`); };
+  $('cdRowDep').onchange=()=>{ const v=parseFloat($('cdRowDep').value); if(!(v>0)) return; $('cdDepth').value=v; $('cdDepth').dispatchEvent(new Event('change')); refresh(); };
   $('cdAll').onclick=()=>{ const b=B(); pushHist(); cdTargets(b).forEach(it=>cdSet(it,true)); refresh(); toast('원·홀 전체를 센터드릴로 찍습니다'); }; },0);
 function renderGroups(force){ const el=$('grpList'); if(!el) return; const b=B(); const cnt=id=>b?[...(b.loops||[]),...(b.holes||[])].filter(it=>it.on&&gidOf(it)===id).length:0;
   if(!force&&el.dataset.sig===TG.map(g=>g.id).join(',')){ TG.forEach((g,i)=>{ const r=el.children[i]; if(!r) return; r.querySelector('.cnt').textContent=cnt(g.id)+'개'; const t1=r.querySelector('.t1'); if(t1) t1.textContent=$('tool').value+' (오른쪽)'; }); return; }
   el.dataset.sig=TG.map(g=>g.id).join(','); el.innerHTML='';
   for(const g of TG){ const n=cnt(g.id); const r=document.createElement('div'); r.className='grow';
-    r.innerHTML=`<span class="dot" style="background:${gCol(g.id)}"></span><b>T${g.id}</b><span><span class="note">Ø </span>${g.id===1?`<span class="note t1">${esc($('tool').value)} (오른쪽)</span>`:`<input type="number" step="0.1" min="0.1" value="${esc(String(g.tool||''))}" aria-label="T${g.id} 공구 지름 mm">`}</span><span class="note cnt">${n}개</span><span><button data-a="as" title="선택한 항목을 이 그룹 공구로">선택 지정</button>${g.id===1?'':' <button data-a="del" title="그룹 삭제 (항목은 T1로)">×</button>'}</span>`;
-    const inp=r.querySelector('input'); if(inp) inp.onchange=()=>{ g.tool=Math.max(0.1,+inp.value||0); saveTG(); refresh(); };
+    r.innerHTML=`<span class="dot" style="background:${gCol(g.id)}"></span><b>T${g.id}</b><span><span class="note">Ø </span>${g.id===1?`<span class="note t1">${esc($('tool').value)} (오른쪽)</span>`:`<input type="number" step="0.1" min="0.1" value="${esc(String(g.tool||''))}" aria-label="T${g.id} 공구 지름 mm">`} <span class="note">깊이</span> <input class="gdep" type="number" step="0.1" min="0" placeholder="관통" value="${g.depth>0?esc(String(g.depth)):''}" aria-label="T${g.id} 가공 깊이 mm"><span class="note">mm</span></span><span class="note cnt">${n}개</span><span><button data-a="as" title="선택한 항목을 이 그룹 공구로">선택 지정</button>${g.id===1?'':' <button data-a="del" title="그룹 삭제 (항목은 T1로)">×</button>'}</span>`;
+    const gd=r.querySelector('.gdep'); gd.onchange=()=>{ pushHist(); const v=parseFloat(gd.value); g.depth=v>0?v:null; saveTG(); refresh(); };
+    const inp=r.querySelector('input:not(.gdep)'); if(inp) inp.onchange=()=>{ g.tool=Math.max(0.1,+inp.value||0); saveTG(); refresh(); };
     r.querySelector('[data-a="as"]').onclick=()=>{ if(!selset.size){ toast('먼저 "선택·이동"으로 항목을 고르세요'); return; } pushHist(); for(const it of selset) it.grp=g.id; buildLoopsUI(); refresh(); toast(`${selset.size}개를 T${g.id} (Ø${toolOf(g.id)})로 가공합니다`); };
     const d=r.querySelector('[data-a="del"]'); if(d) d.onclick=()=>{ for(const bb of Object.values(boards)) for(const it of [...(bb.loops||[]),...(bb.holes||[])]) if(it.grp===g.id) it.grp=1; TG=TG.filter(x=>x!==g); saveTG(); buildLoopsUI(); refresh(); };
     el.appendChild(r); } }
@@ -9192,7 +9194,7 @@ function commonSettings(items){ const box=document.createElement('div'); box.cla
   const sel=(opts,cur,on)=>{ const s=document.createElement('select'); s.style.cssText='font-size:12px;padding:2px 4px'; if(cur===undefined) opts=[['','(여러 값)'],...opts]; s.innerHTML=opts.map(([v,t])=>`<option value="${v}">${esc(t)}</option>`).join(''); s.value=cur===undefined?'':cur; s.onchange=()=>{ if(s.value==='') return; pushHist(); on(s.value); buildLoopsUI(); refresh(); renderEdit(); }; return s; };
   const chk=(cur,on)=>{ const c=document.createElement('input'); c.type='checkbox'; c.checked=!!cur; c.indeterminate=cur===undefined; c.onchange=()=>{ pushHist(); on(c.checked); buildLoopsUI(); refresh(); renderEdit(); }; return c; };
   row('가공', chk(same(it=>!!it.on), v=>items.forEach(it=>it.on=v)));
-  { const dv=same(it=>it.pts&&!(it.drill&&isCircle(it))?(it.cd??''):(it.dd??'')); const di=document.createElement('input'); di.type='number'; di.step='0.1'; di.min='0'; di.style.cssText='width:64px;font-size:12px;padding:2px 4px'; di.value=dv===undefined?'':dv; di.placeholder=dv===undefined?'여러 값':'기본 '+(+$('thick').value+ +$('over').value);
+  { const dv=same(it=>it.pts&&!(it.drill&&isCircle(it))?(it.cd??''):(it.dd??'')); const di=document.createElement('input'); di.type='number'; di.step='0.1'; di.min='0'; di.style.cssText='width:64px;font-size:12px;padding:2px 4px'; di.value=dv===undefined?'':dv; const gdv=same(it=>+((TG.find(g=>g.id===gidOf(it))||{}).depth)||0); di.placeholder=dv===undefined?'여러 값':gdv>0?'그룹 '+gdv:'기본 '+(+$('thick').value+ +$('over').value);
     di.onchange=()=>{ pushHist(); const v=parseFloat(di.value); const val=v>0?v:null; items.forEach(it=>{ if(it.pts) it.cd=val; it.dd=val; }); buildLoopsUI(); refresh(); renderEdit(); }; row('깊이 mm', di); }
   { const ci=items.filter(it=>!it.pts||isCircle(it)); if(ci.length===items.length) row('센터드릴', chk(same(cdEff), v=>items.forEach(it=>{ cdSet(it,v); if(!v) it.cOnly=false; }))); const hs=items.filter(it=>!it.pts); if(hs.length===items.length) row('센터드릴만', chk(same(it=>!!it.cOnly), v=>hs.forEach(h=>h.cOnly=v))); }
   row('그룹 (공구)', sel(TG.map(g=>[String(g.id),`T${g.id} Ø${toolOf(g.id)}`]), (v=>v===undefined?v:String(v))(same(it=>gidOf(it))), v=>items.forEach(it=>it.grp=+v)));
