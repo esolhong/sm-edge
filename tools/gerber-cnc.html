@@ -9049,8 +9049,16 @@ function up(e){ pointers.delete(e.pointerId); if(pointers.size<2)pinch=null; con
   if(pointers.size===0) drag=null; }
 cv.addEventListener('pointerup',up); cv.addEventListener('pointercancel',up);
 function distSeg(p,a,c){const dx=c[0]-a[0],dy=c[1]-a[1],l=dx*dx+dy*dy; let t=l?((p[0]-a[0])*dx+(p[1]-a[1])*dy)/l:0; t=Math.max(0,Math.min(1,t)); return Math.hypot(p[0]-a[0]-t*dx,p[1]-a[1]-t*dy);}
-function pickOrigin(w){const b=B(), R=12*devicePixelRatio/view.s; let best=null,bd=R*1.8; const cand=[...(b.holes||[]).map(h=>[h.x,h.y]), ...(b.loops||[]).flatMap(L=>L.pts)]; for(const q of cand){const d=Math.hypot(q[0]-w[0],q[1]-w[1]); if(d<bd){bd=d;best=q;}}
-  b.org=best?[best[0],best[1]]:[w[0],w[1]]; $('originSel').value='pick'; picking=false; $('pickBtn').setAttribute('aria-pressed','false'); refresh(); toast(best?'원점을 가장 가까운 점에 붙였습니다':'클릭한 위치를 원점으로 썼습니다');}
+// origin snap (홍반장 12/8): line-line crossings (also of extended lines, so a chamfered/rounded corner gives the true corner),
+// end points, mid points of lines, circle/hole centres
+function pickOrigin(w){const b=B(), R=12*devicePixelRatio/view.s; let best=null,bd=R*1.8,kind=''; const cand=[];
+  for(const h of b.holes||[]) cand.push([h.x,h.y,'홀 중심']);
+  const segs=[]; for(const L of b.loops||[]){ if(isCircle(L)){ const [cx,cy]=circleOf(L); cand.push([cx,cy,'원 중심']); continue; }
+    const n=L.pts.length; for(let i=0;i<n;i++){ const a=L.pts[i], c=L.pts[(i+1)%n]; cand.push([a[0],a[1],'끝점']); if(Math.hypot(c[0]-a[0],c[1]-a[1])>R*2) cand.push([(a[0]+c[0])/2,(a[1]+c[1])/2,'선 가운데']); if(distSeg(w,a,c)<R*6&&Math.hypot(c[0]-a[0],c[1]-a[1])>R*0.5) segs.push([a,c]); } }
+  for(let i=0;i<segs.length;i++) for(let j=i+1;j<segs.length;j++){ const [a,c]=segs[i],[d,e]=segs[j]; const ux=c[0]-a[0],uy=c[1]-a[1],vx=e[0]-d[0],vy=e[1]-d[1]; const cr=ux*vy-uy*vx, lu=Math.hypot(ux,uy), lv=Math.hypot(vx,vy); if(Math.abs(cr)<0.17*lu*lv) continue;
+    const t=((d[0]-a[0])*vy-(d[1]-a[1])*vx)/cr; cand.push([a[0]+t*ux,a[1]+t*uy,'선과 선 교차점']); }
+  for(const q of cand){const d=Math.hypot(q[0]-w[0],q[1]-w[1])-(q[2]==='선과 선 교차점'?R*0.3:0); if(d<bd){bd=d;best=q;}}
+  b.org=best?[best[0],best[1]]:[w[0],w[1]]; $('originSel').value='pick'; picking=false; $('pickBtn').setAttribute('aria-pressed','false'); refresh(); toast(best?`원점: ${best[2]}에 붙였습니다`:'클릭한 위치를 원점으로 썼습니다');}
 function setStartAt(w){ const b=B(); if(!b||!b.loops) return; const R=12*devicePixelRatio/view.s; let best=null,bd=R;
   // a click on a start marker (green dot) reverses that outline's cutting direction
   const J=jobCache; if(J&&!(drag&&drag.shift)){ let hit=null,hd=R; for(const c of J.cuts){ const s=[c.mm[0][0]/MM+J.o[0],c.mm[0][1]/MM+J.o[1]], d=Math.hypot(s[0]-w[0],s[1]-w[1]); if(d<hd){hd=d;hit=c.loop;} }
