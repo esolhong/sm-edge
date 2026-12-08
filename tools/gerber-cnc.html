@@ -7788,6 +7788,7 @@ pre.gc .cur .n{color:inherit}
   <aside id="left">
     <section><h2>가공 그룹 (공구)</h2>
       <div class="list" id="grpList"></div>
+      <div class="grow" id="cdRow" style="border-top:1px dashed var(--line);margin-top:4px;padding-top:6px"><span class="dot" style="background:#3fd0ff"></span><b>C</b><span>센터드릴 <span class="note" id="cdRowD"></span></span><span class="note" id="cdRowN"></span><span><button id="cdAssign">선택 지정</button> <button id="cdUn">선택 제외</button> <button id="cdAll">전체</button></span></div>
       <div class="row" style="margin-top:6px"><button id="grpAdd">+ 그룹 추가</button><select id="tcMode" aria-label="공구 교환 방식"><option value="one">한 파일 (공구 교환 때 멈춤)</option><option value="split">공구별 파일 따로</option></select></div>
       <p class="note" style="margin-top:6px">"선택·이동"으로 원·외곽·홀을 고른 뒤 그룹의 "선택 지정"을 누르면 그 그룹 공구로 가공합니다. T1 공구는 오른쪽 "엔드밀 지름"입니다.</p></section>
     <section class="fold" data-fold="holes"><h2 tabindex="0" role="button">LED 홀 <span class="fsum" id="holeSum"></span></h2>
@@ -8716,7 +8717,7 @@ function makeJob(b,gid){ if(gid==null){ const used=usedGroups(b); if(used.length
   const sel=b.loops.filter(l=>l.on&&!l.drill); const bb=sel.length?sel.reduce((a,l)=>[Math.min(a[0],l.box[0]),Math.min(a[1],l.box[1]),Math.max(a[2],l.box[2]),Math.max(a[3],l.box[3])],[1e12,1e12,-1e12,-1e12]):viewExt(b);
   const pitchX=(bb[2]-bb[0])*MM+(+$('gx').value||0), pitchY=(bb[3]-bb[1])*MM+(+$('gy').value||0);
   const offs=[]; for(let j=0;j<ny;j++) for(let i=0;i<nx;i++) offs.push([i*pitchX,j*pitchY]);
-  const drills=b.loops.filter(l=>l.on&&l.drill&&isCircle(l)&&gidOf(l)===gid).map(L=>{const [x,y,d]=circleOf(L); return {x,y,d,ref:'C'+L.id,drill:true,dd:L.dd,ds:L.ds,dr:L.dr};});
+  const drills=b.loops.filter(l=>l.on&&l.drill&&isCircle(l)&&gidOf(l)===gid).map(L=>{const [x,y,d]=circleOf(L); return {x,y,d,ref:'C'+L.id,drill:true,dd:L.dd,ds:L.ds,dr:L.dr,cd:L.cd2};});
   const holesAll=[]; for(const [dx,dy] of offs) for(const h of [...b.holes.filter(h=>h.on&&gidOf(h)===gid),...drills]) holesAll.push({...h,x:h.x+dx/MM,y:h.y+dy/MM});
   const holes=nnOrder(holesAll,[o[0],o[1]]).map(h=>({...h,mm:toMM(h.x,h.y)}));
   const cuts=[];
@@ -8795,7 +8796,7 @@ function gcodeOne(b,J,first,last){ const p=J.p, L=[]; let t=0; const out=s=>L.pu
 }
 // centre drill (12/8 홍반장): spot every drilled point with the centre drill before the drill / end mill passes
 function isDrilledHole(h,p){ const holeR=(p.holeD-p.tool)/2; return h.drill||p.holeMode==='drill'||(p.holeMode!=='mill'&&holeR<=0.02); }
-function centerPart(b,J,first,last){ const Js=J.groups||[J]; const pts=[]; for(const Jg of Js) for(const h of Jg.holes) if(isDrilledHole(h,Jg.p)) pts.push(h); if(!pts.length) return null;
+function centerPart(b,J,first,last){ const Js=J.groups||[J]; const pts=[]; for(const Jg of Js) for(const h of Jg.holes) if(isDrilledHole(h,Jg.p)&&h.cd!==false) pts.push(h); if(!pts.length) return null;
   const p={...J.p,tool:J.p.cdD,rpm:J.p.cdRpm,plunge:J.p.cdFeed}, L=[], out=s=>L.push(s), XY=(x,y)=>`X${f3(x)} Y${f3(y)}`, safe=f3(p.safe); let t=0;
   for(const s of tplLines(first?'startCode':'tcCode',p)) out(s);
   if(first) out(`G00 X0.000 Y0.000 Z${safe} F${RAPIDF} `);
@@ -9118,7 +9119,7 @@ function refresh(){const b=B(); if(!b) return;
     $('stats').innerHTML=`<span>파일</span><span>불러온 G-code (보기 전용)</span><span>가공 범위</span><span>${((b.ext[2]-b.ext[0])*MM).toFixed(1)} × ${((b.ext[3]-b.ext[1])*MM).toFixed(1)} mm</span><span>최대 깊이</span><span>${(-zmin).toFixed(2)} mm</span><span>예상 시간</span><span>약 ${Math.ceil(S.total)}분</span><span>G-code</span><span>${b.ncText.split(/\r?\n/).length}줄</span>`;
     gcLines=b.ncText.split(/\r?\n/); gcShown=-1; gcView(0); draw(); return; } jobCache=b.loops?makeJob(b):null; const g=b.loops?gcode(b):null; b._g=g;
   for(const L of b.loops||[]){const i=$('lp'+L.id); if(i) i.checked=L.on;}
-  renderGroups(); buildHolesUI(); toolSummary(); foldSums(b); const on=(b.holes||[]).filter(h=>h.on).length; $('holeNote').textContent=b.comps?`${(b.holes||[]).length}개 중 ${on}개 가공`:'LED 위치 계산 중…';
+  renderGroups(); renderCdRow(); buildHolesUI(); toolSummary(); foldSums(b); const on=(b.holes||[]).filter(h=>h.on).length; $('holeNote').textContent=b.comps?`${(b.holes||[]).length}개 중 ${on}개 가공`:'LED 위치 계산 중…';
   const o=jobCache?jobCache.o:origin(b); $('originNote').textContent=$('originSel').value==='pick'&&!b.org?'"원점 클릭"을 누르고 보드에서 점을 고르세요.':'G-code와 DXF의 (0,0)이 이 점입니다. 기계 원점도 같은 곳에 맞추세요.';
   if(g){ const J=g.job, cl=J.cuts.reduce((s,c)=>s+c.len,0);
     $('stats').innerHTML=`<span>LED 홀</span><span>${J.holes.length}개 × ${J.p.holeD}φ</span><span>외곽</span><span>${J.cuts.length}개 · ${cl.toFixed(0)} mm</span><span>절입</span><span>${J.passes.length}회 (${J.depth.toFixed(2)} mm)</span><span>예상 시간</span><span>약 ${Math.ceil(g.minutes)}분</span><span>G-code</span><span>${g.text.split('\n').length-1}줄</span>`+(g.parts.length>1?`<span>공구</span><span>${g.parts.map(q=>(q.gid==='C'?'센터':'T'+q.gid)+' Ø'+q.tool).join(' → ')}</span>`:'');
@@ -9156,6 +9157,12 @@ function drillInputs(items,onChange){ const box=document.createElement('div'); b
     i.onchange=()=>{ pushHist(); const v=i.value===''?null:Math.max(0,+i.value); for(const it of items) it[k]=v; onChange&&onChange(); refresh(); };
     const u=document.createElement('span'); u.className='note'; u.textContent='mm'; box.append(l,i,u); }
   return box; }
+function cdTargets(b){ return [...(b.holes||[]).filter(h=>h.on),...(b.loops||[]).filter(l=>l.on&&l.drill&&isCircle(l))]; }
+function cdOf(it){ return it.pts?it.cd2:it.cd; } function cdSet(it,v){ if(it.pts) it.cd2=v; else it.cd=v; }
+function renderCdRow(){ const b=B(); if(!b||!$('cdRow')) return; const tg=cdTargets(b); $('cdRowD').textContent='Ø'+$('cdD').value; $('cdRowN').textContent=tg.filter(it=>cdOf(it)!==false).length+'개'; }
+setTimeout(()=>{ $('cdAssign').onclick=()=>{ const s=[...selset].filter(it=>!it.pts||(it.drill&&isCircle(it))); if(!s.length){ toast('먼저 "선택·이동"으로 홀이나 드릴 원을 고르세요'); return; } pushHist(); s.forEach(it=>cdSet(it,true)); refresh(); toast(`${s.length}개를 센터드릴로 찍습니다`); };
+  $('cdUn').onclick=()=>{ const s=[...selset].filter(it=>!it.pts||(it.drill&&isCircle(it))); if(!s.length){ toast('먼저 "선택·이동"으로 홀이나 드릴 원을 고르세요'); return; } pushHist(); s.forEach(it=>cdSet(it,false)); refresh(); toast(`${s.length}개를 센터드릴에서 뺐습니다`); };
+  $('cdAll').onclick=()=>{ const b=B(); pushHist(); cdTargets(b).forEach(it=>cdSet(it,true)); refresh(); toast('드릴 홀 전체를 센터드릴로 찍습니다'); }; },0);
 function renderGroups(force){ const el=$('grpList'); if(!el) return; const b=B(); const cnt=id=>b?[...(b.loops||[]),...(b.holes||[])].filter(it=>it.on&&gidOf(it)===id).length:0;
   if(!force&&el.dataset.sig===TG.map(g=>g.id).join(',')){ TG.forEach((g,i)=>{ const r=el.children[i]; if(!r) return; r.querySelector('.cnt').textContent=cnt(g.id)+'개'; const t1=r.querySelector('.t1'); if(t1) t1.textContent=$('tool').value+' (오른쪽)'; }); return; }
   el.dataset.sig=TG.map(g=>g.id).join(','); el.innerHTML='';
@@ -9260,7 +9267,7 @@ const SETTING_IDS=['cdD','cdDepth','cdStep','cdFeed','cdRpm','preset',...PKEYS,'
 function projectJSON(b){ const st={}; for(const id of SETTING_IDS) if($(id)) st[id]=$(id).value;
   return {app:'일렉트레이너 CNC CAM',version:1,name:b.name,savedAt:new Date().toISOString(),kind:b.isDxf?'drawing':'gerber',ext:b.ext,rotA:b.rotA||0,org:b.org||null,settings:st,
     loops:b.loops.map(L=>({pts:L.pts.map(([x,y])=>[Math.round(x*10)/10,Math.round(y*10)/10]),on:L.on,side:L.side,dir:L.dir||null,rough:L.rough,start:L.start?L.start.slice():null,fin:L.fin??null,drill:!!L.drill,dd:L.dd??null,ds:L.ds??null,dr:L.dr??null,grp:L.grp||1,cd:L.cd??null,ord:b.cutOrder?b.cutOrder.indexOf(L):-1,shape:L.shape||null})),
-    holes:b.holes.map(h=>({x:h.x,y:h.y,ref:h.ref,on:h.on,user:!!h.user,d:h.d,dd:h.dd??null,ds:h.ds??null,dr:h.dr??null,grp:h.grp||1})),groups:TG}; }
+    holes:b.holes.map(h=>({x:h.x,y:h.y,ref:h.ref,on:h.on,user:!!h.user,d:h.d,dd:h.dd??null,ds:h.ds??null,dr:h.dr??null,grp:h.grp||1,cd:h.cd??null})),groups:TG}; }
 $('projBtn').onclick=async()=>{const b=B(); if(!b||!b.loops||b.isNc){toast('저장할 작업이 없습니다'); return;} const zip=new JSZip();
   zip.file('cncproject.json',JSON.stringify(projectJSON(b))); for(const [fn,bytes] of Object.entries(b.files||{})) zip.file('src/'+fn,bytes);
   saveFile(b.name.replace(/[\\/:*?"<>|]/g,'_')+'_CAM프로젝트.zip',await zip.generateAsync({type:'blob',compression:'DEFLATE'}));};
