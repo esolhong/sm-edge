@@ -8801,10 +8801,10 @@ function centerPart(b,J,first,last){ const Js=J.groups||[J]; const pts=[]; for(c
   if(last) for(const s of tplLines('endCode',p)) out(s); t+=p.dwell/60;
   return {gid:'C',tool:p.cdD,lines:L,minutes:t}; }
 function gcode(b){ const J=makeJob(b); const Js=J.groups||[J]; const cd=J.p.cdOn?centerPart(b,J,true,false):null;
-  const parts=Js.map(Jg=>({gid:Jg.gid,tool:Jg.p.tool,J:Jg})); let L=cd?cd.lines.slice():[], m=cd?cd.minutes:0;
-  parts.forEach((q,i)=>{ const g=gcodeOne(b,q.J,i===0&&!cd,i===parts.length-1); L=L.concat(g.lines); m+=g.minutes; q.text=gcodeOne(b,q.J,true,true).text; });
+  const parts=Js.map(Jg=>({gid:Jg.gid,tool:Jg.p.tool,J:Jg})); let L=[], m=0;
+  parts.forEach((q,i)=>{ const g=gcodeOne(b,q.J,i===0,i===parts.length-1); L=L.concat(g.lines); m+=g.minutes; q.text=gcodeOne(b,q.J,true,true).text; });
   if(cd){ const c1=centerPart(b,J,true,true); parts.unshift({gid:'C',tool:cd.tool,text:c1.lines.join('\r\n')+'\r\n'}); }
-  return {text:L.join('\r\n')+'\r\n', minutes:m, job:J, parts}; }
+  const text=L.join('\r\n')+'\r\n'; return {text, minutes:m+(cd?cd.minutes:0), job:J, parts, center:cd?parts[0].text:null, main:text}; }
 function dxf(b){ const J=makeJob(b), o=J.o, p=J.p; const E=[]; const n=v=>(Math.round(v*10000)/10000).toString();
   for(const [ox,oy] of J.offs) for(const L of b.loops.filter(l=>l.on&&!(l.drill&&isCircle(l)))){ const q=(L.side==='out'&&p.filletR>0?filletPts(L.pts,p.filletR/MM):L.pts).map(([x,y])=>[(x-o[0])*MM+ox,(y-o[1])*MM+oy]); for(let i=0;i<q.length;i++){const a=q[i],c=q[(i+1)%q.length]; E.push('0','LINE','8','PCB_OUTLINE','62','1','10',n(a[0]),'20',n(a[1]),'30','0','11',n(c[0]),'21',n(c[1]),'31','0');} }
   for(const h of J.holes) E.push('0','CIRCLE','8','LED_HOLE_'+String(p.holeD).replace('.','_'),'62','5','10',n(h.mm[0]),'20',n(h.mm[1]),'30','0','40',n((h.drill?h.d:p.holeD)/2));
@@ -9239,6 +9239,10 @@ async function saveNc(base,text){ if(dl){ try{ await dl.save({filename:base+'.NC
     try{ await dl.save({filename:base+'.txt',data:text}); toast(base+'.txt 저장했습니다'); return true; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return false;} } }
   await saveFile(base+'.NC',new Blob([text],{type:'text/plain'})); await new Promise(r=>setTimeout(r,400)); return true; }
 $('saveBtn').onclick=async()=>{const b=B(); if(!b||!b._g) return; if(b.isNc){toast('불러온 G-code는 보기·시뮬레이션 전용입니다'); return;} const base=b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T';
+  if(b._g.center){ const rest=b._g.parts.filter(q=>q.gid!=='C'); const split=$('tcMode').value==='split'&&rest.length>1;
+    const files=[[base+'_CENTER_D'+b._g.parts[0].tool+'.NC',b._g.center],...(split?rest.map(q=>[base+'_T'+q.gid+'_D'+q.tool+'.NC',q.text]):[[base+'.NC',b._g.main]])];
+    if(!dl&&window.showDirectoryPicker){ try{ const dir=await window.showDirectoryPicker({mode:'readwrite'}); for(const [n,tx] of files){ const fh=await dir.getFileHandle(n,{create:true}); const w=await fh.createWritable(); await w.write(tx); await w.close(); } toast(`${dir.name} 폴더에 센터드릴 + 가공 ${files.length}개 파일을 저장했습니다`); return; }catch(e){ if(e&&e.name==='AbortError'){ toast('저장을 취소했습니다'); return; } } }
+    for(const [n,tx] of files){ if(!(await saveNc(n.replace(/\.NC$/,''),tx))) return; } toast(`센터드릴 + 가공 ${files.length}개 파일을 저장했습니다`); return; }
   if(b._g.parts&&b._g.parts.length>1&&$('tcMode').value==='split'&&!dl&&window.showDirectoryPicker){ try{ const dir=await window.showDirectoryPicker({mode:'readwrite'}); for(const q of b._g.parts){ const fh=await dir.getFileHandle(base+(q.gid==='C'?'_CENTER':'_T'+q.gid)+'_D'+q.tool+'.NC',{create:true}); const w=await fh.createWritable(); await w.write(q.text); await w.close(); } toast(`${dir.name} 폴더에 공구별 ${b._g.parts.length}개 파일을 저장했습니다`); return; }catch(e){ if(e&&e.name==='AbortError'){ toast('저장을 취소했습니다'); return; } } }
   if(b._g.parts&&b._g.parts.length>1&&$('tcMode').value==='split'){ for(const q of b._g.parts){ if(!(await saveNc(base+(q.gid==='C'?'_CENTER':'_T'+q.gid)+'_D'+q.tool,q.text))) return; } toast(`공구별 ${b._g.parts.length}개 파일을 저장했습니다`); return; } // G-code is saved as .nc (the shop's Mach3 convention); if the viewer refuses that extension, it goes inside the ZIP
   // never zipped: inside claude.ai the save prompt refuses the .nc extension, so the same text goes out as .txt (Mach3 loads .txt G-code as is);
