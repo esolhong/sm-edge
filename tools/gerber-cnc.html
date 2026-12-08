@@ -7776,7 +7776,7 @@ pre.gc .cur .n{color:inherit}
     <input type="file" id="ncIn" accept=".nc,.tap,.ngc,.gcode,.cnc,.txt" multiple hidden>
     <div class="dd"><button class="ddb primary" aria-haspopup="true" aria-expanded="false">저장 ▾</button>
       <div class="ddm right" hidden role="menu">
-        <button id="saveBtn" role="menuitem">NC 저장<small>Mach3용 G-code (.nc)</small></button>
+        <button id="saveBtn" role="menuitem">NC 저장<small>드릴·윤곽 가공 (.NC)</small></button><button id="saveCdBtn" role="menuitem">센터드릴만 NC 저장<small>센터드릴 공정만 (.NC)</small></button>
         <button id="projBtn" role="menuitem">프로젝트 저장<small>편집 · 가공 조건 · 원본까지 ZIP, 다시 불러와 이어서 작업</small></button>
         <button id="zipBtn" role="menuitem">DXF · 좌표 저장<small>DXF + 홀 좌표 CSV + 어레이 정보</small></button>
         <button id="copyBtn" role="menuitem">G-code 복사<small>클립보드로</small></button>
@@ -7862,10 +7862,12 @@ pre.gc .cur .n{color:inherit}
         <label for="drillStep" title="한 번에 내려가는 깊이. 이만큼 전진하고 후진 높이로 올라갔다가 다시 내려가기를 드릴 깊이까지 반복">드릴 1회 전진</label><span><input type="number" id="drillStep" value="2" step="0.5" min="0.1"><span class="u">mm</span></span>
         <label for="drillRet" title="한 번 찍고 칩을 빼려고 올라가는 Z 높이 (재료 윗면 Z0 기준)">드릴 후진 높이 Z</label><span><input type="number" id="drillRet" value="5" step="0.5" min="0"><span class="u">mm</span></span>
         <label for="drillDwell" title="최종 깊이에 닿은 뒤 머무는 시간 (찌꺼기 없이 깨끗하게). G04 P초">드릴 바닥 대기</label><span><input type="number" id="drillDwell" value="0" step="0.1" min="0"><span class="u">초</span></span>
-        <label for="cdOn">센터드릴 먼저</label><span><input type="checkbox" id="cdOn" checked style="width:auto"></span>
+        
         <label for="cdD">센터드릴 지름</label><span><input type="number" id="cdD" value="1.6" step="0.1" min="0.1"><span class="u">mm</span></span>
         <label for="cdDepth">센터드릴 깊이</label><span><input type="number" id="cdDepth" value="3" step="0.1" min="0.1"><span class="u">mm</span></span>
         <label for="cdStep">센터드릴 1회 전진</label><span><input type="number" id="cdStep" value="2" step="0.1" min="0.1"><span class="u">mm</span></span>
+        <label for="cdFeed">센터드릴 하강 속도</label><span><input type="number" id="cdFeed" value="50" step="10" min="1"><span class="u">mm/min</span></span>
+        <label for="cdRpm">센터드릴 스핀들</label><span><input type="number" id="cdRpm" value="12000" step="1000" min="100"><span class="u">rpm</span></span>
         <label for="finAllow" title="황삭+정삭 윤곽의 기본 정삭 두께 (황삭이 측면에 남겨 두는 두께). 윤곽마다 왼쪽 목록에서 따로 정할 수 있습니다">정삭 두께 (측면)</label><span><input type="number" id="finAllow" value="0.2" step="0.05" min="0"><span class="u">mm</span></span>
         <label for="nTabs">고정 브리지 개수</label><span><input type="number" id="nTabs" value="4" step="1" min="0"><span class="u">개/외곽</span></span>
         <label for="tabW">브리지 폭</label><span><input type="number" id="tabW" value="3" step="0.5"><span class="u">mm</span></span>
@@ -8644,7 +8646,7 @@ function buildDxfBoard(name,text){ const r=parseDXF(text); const layers={outline
 
 /* ---------- job ---------- */
 function B(){return boards[cur];}
-const P=()=>({tool:+$('tool').value,thick:+$('thick').value,over:+$('over').value,step:+$('step').value,feed:+$('feed').value,plunge:+$('plunge').value,rpm:+$('rpm').value,safe:+$('safe').value,dwell:Math.max(0,+$('dwell').value||0),dir:$('dir').value,tabs:Math.max(0,Math.round(+$('nTabs').value||0)),tabW:+$('tabW').value,tabH:+$('tabH').value,holeD:+$('holeD').value,finAllow:Math.max(0,+$('finAllow').value||0),finStep:0,drillDepth:Math.max(0,+$('drillDepth').value||0),drillStep:Math.max(0.1,+$('drillStep').value||2),drillRet:Math.max(0,+$('drillRet').value||0),holeMode:$('holeMode').value,filletR:Math.max(0,+$('filletR').value||0),drillDwell:Math.max(0,+$('drillDwell').value||0),cdOn:$('cdOn').checked,cdD:Math.max(0.1,+$('cdD').value||1.6),cdDepth:Math.max(0.1,+$('cdDepth').value||3),cdStep:Math.max(0.1,+$('cdStep').value||2)});
+const P=()=>({tool:+$('tool').value,thick:+$('thick').value,over:+$('over').value,step:+$('step').value,feed:+$('feed').value,plunge:+$('plunge').value,rpm:+$('rpm').value,safe:+$('safe').value,dwell:Math.max(0,+$('dwell').value||0),dir:$('dir').value,tabs:Math.max(0,Math.round(+$('nTabs').value||0)),tabW:+$('tabW').value,tabH:+$('tabH').value,holeD:+$('holeD').value,finAllow:Math.max(0,+$('finAllow').value||0),finStep:0,drillDepth:Math.max(0,+$('drillDepth').value||0),drillStep:Math.max(0.1,+$('drillStep').value||2),drillRet:Math.max(0,+$('drillRet').value||0),holeMode:$('holeMode').value,filletR:Math.max(0,+$('filletR').value||0),drillDwell:Math.max(0,+$('drillDwell').value||0),cdOn:true,cdFeed:Math.max(1,+$('cdFeed').value||50),cdRpm:Math.max(100,+$('cdRpm').value||12000),cdD:Math.max(0.1,+$('cdD').value||1.6),cdDepth:Math.max(0.1,+$('cdDepth').value||3),cdStep:Math.max(0.1,+$('cdStep').value||2)});
 // per-outline machining: direction (auto follows the default cut direction) and rough+finish (inside outlines default to it, outside cut in one go)
 const roughOf=L=>L.side!=='on'&&(L.rough==null?L.side==='in':!!L.rough);
 function prepare(b){
@@ -8794,7 +8796,7 @@ function gcodeOne(b,J,first,last){ const p=J.p, L=[]; let t=0; const out=s=>L.pu
 // centre drill (12/8 홍반장): spot every drilled point with the centre drill before the drill / end mill passes
 function isDrilledHole(h,p){ const holeR=(p.holeD-p.tool)/2; return h.drill||p.holeMode==='drill'||(p.holeMode!=='mill'&&holeR<=0.02); }
 function centerPart(b,J,first,last){ const Js=J.groups||[J]; const pts=[]; for(const Jg of Js) for(const h of Jg.holes) if(isDrilledHole(h,Jg.p)) pts.push(h); if(!pts.length) return null;
-  const p={...J.p,tool:J.p.cdD,dwell:J.p.dwell}, L=[], out=s=>L.push(s), XY=(x,y)=>`X${f3(x)} Y${f3(y)}`, safe=f3(p.safe); let t=0;
+  const p={...J.p,tool:J.p.cdD,rpm:J.p.cdRpm,plunge:J.p.cdFeed}, L=[], out=s=>L.push(s), XY=(x,y)=>`X${f3(x)} Y${f3(y)}`, safe=f3(p.safe); let t=0;
   for(const s of tplLines(first?'startCode':'tcCode',p)) out(s);
   if(first) out(`G00 X0.000 Y0.000 Z${safe} F${RAPIDF} `);
   for(const h of nnOrder(pts.map(h=>({...h,x:h.mm[0],y:h.mm[1]})),[0,0])){ out(`G00 ${XY(h.x,h.y)} Z${safe} `); out(`G00 ${XY(h.x,h.y)} Z3.000 `); out(`G01 ${XY(h.x,h.y)} Z0.000 F${p.plunge} `); const zs=[]; for(let z=p.cdStep;;z+=p.cdStep){ if(z>=p.cdDepth-1e-6){zs.push(p.cdDepth);break;} zs.push(z); } zs.forEach((z,k)=>{ if(k>0) out(`G00 ${XY(h.x,h.y)} Z${f3(-zs[k-1]+0.2)} `); out(`G01 ${XY(h.x,h.y)} Z${f3(-z)} F${p.plunge} `); if(k<zs.length-1) out(`G00 ${XY(h.x,h.y)} Z${f3(p.drillRet)} `); }); if(p.drillDwell>0) out(`G04 P${+p.drillDwell.toFixed(2)}`); out(`G00 ${XY(h.x,h.y)} Z${safe} `); t+=(p.cdDepth+3)*2/p.plunge+0.02; }
@@ -9186,9 +9188,10 @@ function commonSettings(items){ const box=document.createElement('div'); box.cla
   return box; }
 // tool settings live in their own window (홍반장 12/2: the right panel was too long): conditions, groups, start/end code
 (function(){ const d=document.createElement('dialog'); d.id='toolDlg';
-  d.innerHTML='<div class="dh"><b>공구 설정</b><button id="toolClose" style="width:auto">닫기</button></div><div class="tabs" role="tablist"><button role="tab" data-p="0" aria-selected="true">공구·가공 조건</button><button role="tab" data-p="1">가공 그룹</button><button role="tab" data-p="2">시작·끝 코드</button></div><div class="pane"><div class="params" id="tdParams"></div></div><div class="pane" hidden></div><div class="pane" hidden></div>';
+  d.innerHTML='<div class="dh"><b>공구 설정</b><button id="toolClose" style="width:auto">닫기</button></div><div class="tabs" role="tablist"><button role="tab" data-p="0" aria-selected="true">공구·가공 조건</button><button role="tab" data-p="1">가공 그룹</button><button role="tab" data-p="3">센터드릴</button><button role="tab" data-p="2">시작·끝 코드</button></div><div class="pane"><div class="params" id="tdParams"></div></div><div class="pane" hidden></div><div class="pane" hidden></div><div class="pane" hidden><div class="params" id="tdCenter"></div></div>';
   document.body.appendChild(d); const panes=d.querySelectorAll('.pane'), grid=d.querySelector('#tdParams');
-  for(const id of ['tool','feed','plunge','rpm','dwell','safe','dir','finAllow','drillDepth','drillStep','drillRet','drillDwell','cdOn','cdD','cdDepth','cdStep','nTabs','tabW','tabH']){ const l=document.querySelector(`label[for="${id}"]`); if(!l) continue; const ctl=l.nextElementSibling; grid.append(l,ctl); }
+  for(const id of ['tool','feed','plunge','rpm','dwell','safe','dir','finAllow','drillDepth','drillStep','drillRet','drillDwell','cdD','cdDepth','cdStep','cdFeed','cdRpm','nTabs','tabW','tabH']){ const l=document.querySelector(`label[for="${id}"]`); if(!l) continue; const ctl=l.nextElementSibling; grid.append(l,ctl); }
+  for(const id of ['cdD','cdDepth','cdStep','cdFeed','cdRpm']){ const l=document.querySelector(`label[for="${id}"]`); if(l){ const c=l.nextElementSibling; d.querySelector('#tdCenter').append(l,c); } }
   const gs=$('grpList').closest('section'), ts=$('startCode').closest('section'); panes[1].appendChild(gs); panes[2].appendChild(ts);
   for(const tb of d.querySelectorAll('[role=tab]')) tb.onclick=()=>{ d.querySelectorAll('[role=tab]').forEach(x=>x.setAttribute('aria-selected',x===tb)); panes.forEach((p,i)=>p.hidden=String(i)!==tb.dataset.p); };
   const open=()=>{ renderGroups(true); d.showModal(); }; $('toolBtn').onclick=open; $('toolBtn2').onclick=open; $('toolClose').onclick=()=>d.close();
@@ -9239,7 +9242,7 @@ async function saveNc(base,text){ if(dl){ try{ await dl.save({filename:base+'.NC
     try{ await dl.save({filename:base+'.txt',data:text}); toast(base+'.txt 저장했습니다'); return true; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return false;} } }
   await saveFile(base+'.NC',new Blob([text],{type:'text/plain'})); await new Promise(r=>setTimeout(r,400)); return true; }
 $('saveBtn').onclick=async()=>{const b=B(); if(!b||!b._g) return; if(b.isNc){toast('불러온 G-code는 보기·시뮬레이션 전용입니다'); return;} const base=b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T';
-  if(b._g.center){ const rest=b._g.parts.filter(q=>q.gid!=='C'); const split=$('tcMode').value==='split'&&rest.length>1;
+  if(false){ const rest=b._g.parts.filter(q=>q.gid!=='C'); const split=$('tcMode').value==='split'&&rest.length>1;
     const files=[[base+'_CENTER_D'+b._g.parts[0].tool+'.NC',b._g.center],...(split?rest.map(q=>[base+'_T'+q.gid+'_D'+q.tool+'.NC',q.text]):[[base+'.NC',b._g.main]])];
     if(!dl&&window.showDirectoryPicker){ try{ const dir=await window.showDirectoryPicker({mode:'readwrite'}); for(const [n,tx] of files){ const fh=await dir.getFileHandle(n,{create:true}); const w=await fh.createWritable(); await w.write(tx); await w.close(); } toast(`${dir.name} 폴더에 센터드릴 + 가공 ${files.length}개 파일을 저장했습니다`); return; }catch(e){ if(e&&e.name==='AbortError'){ toast('저장을 취소했습니다'); return; } } }
     for(const [n,tx] of files){ if(!(await saveNc(n.replace(/\.NC$/,''),tx))) return; } toast(`센터드릴 + 가공 ${files.length}개 파일을 저장했습니다`); return; }
@@ -9250,9 +9253,10 @@ $('saveBtn').onclick=async()=>{const b=B(); if(!b||!b._g) return; if(b.isNc){toa
   if(dl){ try{ await dl.save({filename:base+'.NC',data:b._g.text}); toast(base+'.NC 저장했습니다'); return; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return;} if(e&&e.code==='rate_limited'){toast('잠시 후 다시 눌러 주세요');return;} }
     try{ await dl.save({filename:base+'.txt',data:b._g.text}); toast(base+'.txt 저장했습니다 (Mach3에서 그대로 열림, 필요하면 .nc로 이름만 바꾸세요)'); return; }catch(e){ if(e&&e.code==='declined'){toast('저장을 취소했습니다');return;} if(e&&e.code==='rate_limited'){toast('잠시 후 다시 눌러 주세요');return;} } }
   saveFile(base+'.NC',new Blob([b._g.text],{type:'text/plain'})); };
+$('saveCdBtn').onclick=async()=>{const b=B(); if(!b||!b._g||b.isNc) return; if(!b._g.center){ toast('드릴로 찍는 홀이 없습니다'); return; } const base=b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T'; await saveNc(base+'_CENTER_D'+b._g.parts[0].tool,b._g.center); };
 $('zipBtn').onclick=async()=>{const b=B(); if(!b||!b._g||b.isNc) return; await saveZip(b,b.name.replace(/[\\/:*?"<>|]/g,'_')+'_'+$('thick').value+'T');};
 /* ---------- CAM project: edits + settings + source, separate from the NC output ---------- */
-const SETTING_IDS=['cdD','cdDepth','cdStep','preset',...PKEYS,'holeSrc','holeMode','tcMode','startCode','tcCode','endCode','originSel','startSel','nx','ny','gx','gy','rectR'];
+const SETTING_IDS=['cdD','cdDepth','cdStep','cdFeed','cdRpm','preset',...PKEYS,'holeSrc','holeMode','tcMode','startCode','tcCode','endCode','originSel','startSel','nx','ny','gx','gy','rectR'];
 function projectJSON(b){ const st={}; for(const id of SETTING_IDS) if($(id)) st[id]=$(id).value;
   return {app:'일렉트레이너 CNC CAM',version:1,name:b.name,savedAt:new Date().toISOString(),kind:b.isDxf?'drawing':'gerber',ext:b.ext,rotA:b.rotA||0,org:b.org||null,settings:st,
     loops:b.loops.map(L=>({pts:L.pts.map(([x,y])=>[Math.round(x*10)/10,Math.round(y*10)/10]),on:L.on,side:L.side,dir:L.dir||null,rough:L.rough,start:L.start?L.start.slice():null,fin:L.fin??null,drill:!!L.drill,dd:L.dd??null,ds:L.ds??null,dr:L.dr??null,grp:L.grp||1,cd:L.cd??null,ord:b.cutOrder?b.cutOrder.indexOf(L):-1,shape:L.shape||null})),
