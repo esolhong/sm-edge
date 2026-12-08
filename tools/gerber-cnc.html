@@ -8539,6 +8539,10 @@ function buildLoops(b){
     const back=offsetLoop(pts,outer?-w:w); if(!back||!back.length) continue;
     for(const lp of back){ const q=simplify(lp,2,true); let x0=1e12,y0=1e12,x1=-1e12,y1=-1e12; for(const [x,y] of q){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;}
       if((x1-x0)*MM<2||(y1-y0)*MM<2) continue; loops.push({pts:q,box:[x0,y0,x1,y1],area:Math.abs(signedArea(q))}); } }
+  // the stroke/offset rebuild moves points by ~0.001 mm (integer grid, joins): put every loop point back on the drawing's own vertex
+  { const cs=2*w, H=new Map(), key=(x,y)=>Math.floor(x/cs)+','+Math.floor(y/cs); for(const p of polys) for(const q of p){ const k=key(q[0],q[1]); if(!H.has(k)) H.set(k,[]); H.get(k).push(q); }
+    for(const L of loops){ const vx=[]; L.pts=L.pts.map(q=>{ const gx=Math.floor(q[0]/cs), gy=Math.floor(q[1]/cs); let best=null, bd=w*1.6; for(let i=-1;i<=1;i++) for(let j=-1;j<=1;j++){ const c=H.get((gx+i)+','+(gy+j)); if(c) for(const o of c){ const d=Math.hypot(o[0]-q[0],o[1]-q[1]); if(d<bd){bd=d;best=o;} } } vx.push(!!best); return best?[best[0],best[1]]:q; }); L.vx=vx;
+      let x0=1e12,y0=1e12,x1=-1e12,y1=-1e12; for(const [x,y] of L.pts){if(x<x0)x0=x;if(x>x1)x1=x;if(y<y0)y0=y;if(y>y1)y1=y;} L.box=[x0,y0,x1,y1]; L.area=Math.abs(signedArea(L.pts)); } }
   // drop near-duplicates (same box)
   const uniq=[]; for(const L of loops){ if(uniq.some(u=>u.box.every((v,i)=>Math.abs(v-L.box[i])<8)&&Math.abs(u.area-L.area)<u.area*0.01)) continue; uniq.push(L);} loops.length=0; loops.push(...uniq);
   loops.sort((a,c)=>c.area-a.area);
@@ -8592,12 +8596,12 @@ function parseDXF(text){
 const arcPtsDeg=(cx,cy,r,a0,a1)=>{ if(a1<=a0) a1+=360; const n=Math.max(8,Math.ceil((a1-a0)/5)); const out=[]; for(let i=0;i<=n;i++){const a=(a0+(a1-a0)*i/n)*Math.PI/180; out.push([cx+r*Math.cos(a),cy+r*Math.sin(a)]);} return out; };
 function geomToLayers(polys,circles,unit){ const arcPts=arcPtsDeg;
   const L=newLayer(); L.aps[10]=['C',4];
-  for(const p of polys) L.lines.push([10,...p.flatMap(([x,y])=>[Math.round(x*unit),Math.round(y*unit)])]);
+  for(const p of polys) L.lines.push([10,...p.flatMap(([x,y])=>[x*unit,y*unit])]);
   const holes=[];
   // concentric circles (e.g. a drill plus a thread/clearance ring) count once, as the smallest one
   circles=circles.slice().sort((a,c)=>a[2]-c[2]); const seen=[];
-  for(const [cx,cy,r] of circles){ const d=2*r*unit*MM; if(d<=8){ if(seen.some(q=>Math.hypot(q[0]-cx,q[1]-cy)*unit*MM<0.05)) continue; seen.push([cx,cy]); holes.push({x:cx*unit,y:cy*unit,d}); continue; } else L.lines.push([10,...arcPts(cx,cy,r,0,360).flatMap(([x,y])=>[Math.round(x*unit),Math.round(y*unit)])]); }
-  if(holes.length){ const D=newLayer(); for(const h of holes){ const a=9000+Math.round(h.d*100); D.aps[a]=['C',h.d/MM]; addFlash(D,a,Math.round(h.x),Math.round(h.y)); } return {outline:L, drill:D, holes}; }
+  for(const [cx,cy,r] of circles){ const d=2*r*unit*MM; if(d<=8){ if(seen.some(q=>Math.hypot(q[0]-cx,q[1]-cy)*unit*MM<0.05)) continue; seen.push([cx,cy]); holes.push({x:cx*unit,y:cy*unit,d}); continue; } else L.lines.push([10,...arcPts(cx,cy,r,0,360).flatMap(([x,y])=>[x*unit,y*unit])]); }
+  if(holes.length){ const D=newLayer(); for(const h of holes){ const a=9000+Math.round(h.d*100); D.aps[a]=['C',h.d/MM]; addFlash(D,a,h.x,h.y); } return {outline:L, drill:D, holes}; }
   return {outline:L, holes};
 }
 // an existing program opened only to look at and simulate (e.g. the shop's ucamcam output)
@@ -8693,10 +8697,15 @@ function refLoop(b){ if(!b.loops||!b.loops.length) return null; if(b.dwgPick&&b.
   return b.loops[0]; }
 function origin(b){ if(b.isNc) return [0,0]; const L=refLoop(b); const box=L?L.box:viewExt(b);
   const m=$('originSel').value; if(m==='pick'&&b.org) return b.org; if(m==='c') return [(box[0]+box[2])/2,(box[1]+box[3])/2]; return [box[0],box[1]]; }
-const f3=v=>(Math.round(v*1000)/1000).toFixed(3);
+// 홍반장 12/8: designs never go below 0.01 mm, so drawing float noise within 0.002 mm of a 0.01 step is taken as that step (14.999 → 15.000)
+const f3=v=>{ const r=Math.round(v*100)/100; if(Math.abs(v-r)<0.002) v=r; return (Math.round(v*1000)/1000).toFixed(3); };
 function nnOrder(pts,start){ const left=pts.slice(), out=[]; let p=start; while(left.length){ let bi=0,bd=1e18; for(let i=0;i<left.length;i++){const d=Math.hypot(left[i].x-p[0],left[i].y-p[1]); if(d<bd){bd=d;bi=i;}} const h=left.splice(bi,1)[0]; out.push(h); p=[h.x,h.y]; } return out; }
 function isCircle(L){ if(L.shape) return L.shape.type==='circle'; if(!L.box||L.pts.length<12) return false; const [x0,y0,x1,y1]=L.box, w=x1-x0, h=y1-y0; if(Math.abs(w-h)>0.05*Math.max(w,h)) return false; const r=(w+h)/4; return Math.abs(L.area-Math.PI*r*r)<0.06*L.area; }
-function circleOf(L){ if(L.shape&&L.shape.type==='circle') return [L.shape.cx,L.shape.cy,L.shape.r*2*MM]; const [x0,y0,x1,y1]=L.box; return [(x0+x1)/2,(y0+y1)/2,((x1-x0)+(y1-y0))/2*MM]; }
+// circle from a polyline/arc outline: least-squares fit of all points (the bounding box of a faceted circle is off by ~0.001 mm)
+function circleOf(L){ if(L.shape&&L.shape.type==='circle') return [L.shape.cx,L.shape.cy,L.shape.r*2*MM]; if(L._cf&&L._cf.p===L.pts) return L._cf.v; const [x0,y0,x1,y1]=L.box; let v=[(x0+x1)/2,(y0+y1)/2,((x1-x0)+(y1-y0))/2*MM];
+  let P=L.pts; if(L.vx&&L.vx.length===P.length){ const Q=P.filter((_,i)=>L.vx[i]); if(Q.length>=6) P=Q; } const n=P.length; if(n>=6){ let mx=0, my=0; for(const [x,y] of P){ mx+=x/n; my+=y/n; } let suu=0,svv=0,suv=0,suuu=0,svvv=0,suvv=0,svuu=0; for(const [x,y] of P){ const u=x-mx, w=y-my; suu+=u*u; svv+=w*w; suv+=u*w; suuu+=u*u*u; svvv+=w*w*w; suvv+=u*w*w; svuu+=w*u*u; }
+    const det=suu*svv-suv*suv; if(Math.abs(det)>1e-12){ const r1=(suuu+suvv)/2, r2=(svvv+svuu)/2; const uc=(r1*svv-r2*suv)/det, vc=(suu*r2-suv*r1)/det; const rr=Math.sqrt(uc*uc+vc*vc+(suu+svv)/n); if(Math.hypot(uc,vc)<0.05*(x1-x0)) v=[mx+uc,my+vc,rr*2*MM]; } }
+  L._cf={p:P,v}; return v; }
 // machining groups (UCancam-style colour groups): each has its own tool; T1's tool is the main "엔드밀 지름" field
 const GCOL=['#ff6a3d','#4fd26b','#c77dff','#ffd23f','#ff5fa2','#3fd0ff'];
 let TG=[{id:1}]; try{ const s=JSON.parse(localStorage.getItem('cnc.groups')||'null'); if(Array.isArray(s)&&s.length&&s[0].id===1) TG=s; }catch(e){}
