@@ -135,6 +135,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
       <div class="ddm right" hidden role="menu">
         <label for="fileIn" role="menuitem">저장한 작업<small>"다른 이름으로 저장"한 ZIP, 이어서 작업</small></label>
         <label for="fileIn" role="menuitem">거버<small>업체 어레이 거버 ZIP · 거버 파일들 · NC 드릴</small></label>
+        <label for="dirIn" role="menuitem">거버 폴더<small>압축 안 푼 거버 폴더째 열기</small></label>
         <label for="fileIn" role="menuitem">ODB++<small>.tgz · .zip · .tar · 레퍼런스·좌표·회전까지</small></label>
         <label for="fileIn" role="menuitem">IPC-356 넷리스트<small>.ipc · 열려 있는 거버에 레퍼런스를 붙임</small></label>
         <label for="bomIn" role="menuitem">사진 · PDF → 파트리스트<small>회로도·실크 PDF, 기판 사진에서 부품 목록 추출</small></label>
@@ -151,6 +152,7 @@ dialog::backdrop{background:rgba(0,0,0,.4)}
         <button id="saveAsBtn" role="menuitem">다른 이름으로 저장<small>고친 레퍼런스·값·마킹·원점까지 ZIP으로</small></button>
       </div></div>
     <input type="file" id="fileIn" multiple hidden>
+    <input type="file" id="dirIn" webkitdirectory multiple hidden>
     <input type="file" id="rfIn" accept=".pdf,image/jpeg,image/png,image/webp" hidden>
     <button id="bomBtn" hidden></button>
   </div>
@@ -1627,7 +1629,8 @@ $('saveForm').addEventListener('submit',async e=>{e.preventDefault(); const b=B(
   // rename the tab to the new name
   if(name!==b.name){ delete boards[b.name]; if(LABELS[b.name]&&!LABELS[name]) LABELS[name]=LABELS[b.name]; b.name=name; boards[name]=b; cur=name; buildTabs(); }
   saveFile(name+'.zip',blob);});
-$('fileIn').addEventListener('change',async e=>{let fl=[...e.target.files]; e.target.value=''; const media=fl.filter(f=>/\.(pdf|jpe?g|png|webp)$/i.test(f.name)); if(media.length){ $('bomPane').hidden=false; addBomFiles(media); fl=fl.filter(f=>!media.includes(f)); } if(!fl.length) return;
+$('fileIn').addEventListener('change',e=>{const fl=[...e.target.files]; e.target.value=''; loadFiles(fl);});
+async function loadFiles(fl,dirName){ const media=fl.filter(f=>/\.(pdf|jpe?g|png|webp)$/i.test(f.name)); if(media.length){ $('bomPane').hidden=false; addBomFiles(media); fl=fl.filter(f=>!media.includes(f)); } if(!fl.length) return;
   try{ let last=null;
     const arc=/\.(zip|tgz|tar|tar\.gz|gz)$/i, zips=fl.filter(f=>arc.test(f.name)), loose=fl.filter(f=>!arc.test(f.name));
     for(const f of zips){const n=f.name.replace(/\.(zip|tgz|tar\.gz|tar|gz)$/i,''); boards[n]=await loadArchive(n,f); last=n;}
@@ -1635,9 +1638,21 @@ $('fileIn').addEventListener('change',async e=>{let fl=[...e.target.files]; e.ta
       if(txt.every(([n,t])=>isIpc356(n,t.slice(0,20000)))){ const b=B(), P=parseIpc356(txt[0][1]); if(!P.comps.length) throw new Error('IPC-356에서 부품 레퍼런스를 찾지 못했습니다');
         b.ipc=P; b.ipcName=txt[0][0]; b.files[txt[0][0]]=new TextEncoder().encode(txt[0][1]); b.comps=null; b.snaps=null; sel.clear(); await ensureParts(b);
         const f=b.ipcFit; toast(`${b.name}에 IPC-356 레퍼런스 ${P.comps.length}개를 붙였습니다`+(f?` (패드 일치 ${f[0]}/${f[1]})`:'')); return; } }
-    if(loose.length){const files={}; for(const f of loose) files[f.name]=new Uint8Array(await f.arrayBuffer()); const n=loose.length===1?loose[0].name.replace(/\.[^.]*$/,''):'불러온 거버'; boards[n]=buildBoard(n,files); last=n;}
+    if(loose.length){const files={}; for(const f of loose) files[f.name]=new Uint8Array(await f.arrayBuffer()); const n=dirName||(loose.length===1?loose[0].name.replace(/\.[^.]*$/,''):'불러온 거버'); boards[n]=buildBoard(n,files); last=n;}
     if(last){toast(last+' 를 불러왔습니다'); select(last);}
-  }catch(err){toast('불러오지 못했습니다: '+err.message);}});
+  }catch(err){toast('불러오지 못했습니다: '+err.message);}}
+/* 거버 폴더 열기 (홍반장 12/8): 폴더 선택 또는 폴더 끌어다 놓기 */
+function loadDir(fl,dirName){ fl=fl.filter(f=>!/^\./.test(f.name)&&!/\.(pdf|jpe?g|png|webp|bmp|gif|doc|docx|xls|xlsx|exe|dll)$/i.test(f.name)&&f.size<60e6);
+  if(!fl.length){ toast('폴더에 거버 파일이 없습니다'); return; } loadFiles(fl,dirName); }
+$('dirIn').addEventListener('change',e=>{const fl=[...e.target.files]; e.target.value=''; const p=fl[0]&&fl[0].webkitRelativePath||''; loadDir(fl,p.split('/')[0]||'');});
+async function entryFiles(en,out){ if(en.isFile){ out.push(await new Promise((ok,no)=>en.file(ok,no))); return; }
+  if(en.isDirectory){ const rd=en.createReader(); for(;;){ const ch=await new Promise((ok,no)=>rd.readEntries(ok,no)); if(!ch.length) break; for(const c of ch) await entryFiles(c,out); } } }
+window.addEventListener('dragover',e=>{ if(e.target.closest&&e.target.closest('#bomDrop')) return; e.preventDefault(); });
+window.addEventListener('drop',async e=>{ if(e.target.closest&&e.target.closest('#bomDrop')) return; e.preventDefault();
+  const items=[...(e.dataTransfer?.items||[])].map(i=>i.webkitGetAsEntry&&i.webkitGetAsEntry()).filter(Boolean);
+  const dirs=items.filter(i=>i.isDirectory);
+  if(dirs.length){ for(const d of dirs){ const out=[]; await entryFiles(d,out); loadDir(out,d.name); } return; }
+  const fl=[...(e.dataTransfer?.files||[])]; if(fl.length) loadFiles(fl); });
 
 $('rfIn').addEventListener('change',e=>{ const f=e.target.files[0]; e.target.value=''; if(f) rfLoad(f); });
 $('rfOn').onchange=e=>{ B().ref.on=e.target.checked; draw(); };
